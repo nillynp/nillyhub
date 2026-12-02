@@ -5,6 +5,7 @@ $repository = 'nillynp/nillyhub'
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('nillyhub-index-' + [Guid]::NewGuid().ToString('N'))
 
 function Get-ApiJson([string]$Endpoint) {
+    $ErrorActionPreference = 'Continue'
     $result = & gh api $Endpoint 2>&1
     if ($LASTEXITCODE -ne 0) { throw "GitHub API request failed for ${Endpoint}: $($result -join ' ')" }
     return ($result -join "`n") | ConvertFrom-Json
@@ -14,6 +15,7 @@ try {
     if (-not (Get-Command gh.exe -ErrorAction SilentlyContinue)) {
         $env:Path = (Join-Path $env:ProgramFiles 'GitHub CLI') + ';' + $env:Path
     }
+    $null = Get-Command gh -ErrorAction Stop
     $env:GH_PROMPT_DISABLED = '1'
     if ((Get-ApiJson 'user').login -cne 'nillynp') { throw 'The active GitHub CLI account must be nillynp.' }
     $catalogEndpoint = "repos/$repository/contents/catalog.json?ref=main"

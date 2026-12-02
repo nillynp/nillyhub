@@ -7,8 +7,10 @@ $indexPath = Join-Path $RepositoryRoot 'releases.json'
 $catalog = Get-Content -LiteralPath $catalogPath -Raw -Encoding UTF8 | ConvertFrom-Json
 $packages = @(@{ repo = 'nillyhub'; prefix = 'NillyHub' }) + @($catalog.apps)
 $published = [ordered]@{}
+$seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 
 function Get-GitHubJson([string]$Endpoint, [switch]$AllowMissing) {
+    $ErrorActionPreference = 'Continue'
     $result = & gh api $Endpoint 2>&1
     if ($LASTEXITCODE -ne 0) {
         $detail = $result -join "`n"
@@ -18,6 +20,7 @@ function Get-GitHubJson([string]$Endpoint, [switch]$AllowMissing) {
     return ($result -join "`n") | ConvertFrom-Json
 }
 
+$null = Get-Command gh -ErrorAction Stop
 foreach ($package in ($packages | Sort-Object { $_.repo })) {
     $repo = $package.repo
     $prefix = $package.prefix
@@ -25,7 +28,7 @@ foreach ($package in ($packages | Sort-Object { $_.repo })) {
         $prefix -cnotmatch '\A[A-Za-z0-9-]{3,40}\z') {
         throw "Invalid package registration: $repo / $prefix"
     }
-    if ($published.Contains($repo)) { throw "Duplicate repository in catalog: $repo" }
+    if (-not $seen.Add($repo)) { throw "Duplicate repository in catalog: $repo" }
     $repository = Get-GitHubJson "repos/$owner/$repo" -AllowMissing
     if (-not $repository -or $repository.visibility -cne 'public' -or
         $repository.full_name -cne "$owner/$repo") {

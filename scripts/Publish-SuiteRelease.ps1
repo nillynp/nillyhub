@@ -12,6 +12,8 @@ $owner = 'nillynp'
 $target = "$owner/$Repo"
 
 function Get-ApiJson([string]$Endpoint, [switch]$AllowMissing) {
+    # Windows PowerShell wraps gh's redirected stderr in an error record. Inspect the exit code ourselves.
+    $ErrorActionPreference = 'Continue'
     $result = & gh api $Endpoint 2>&1
     if ($LASTEXITCODE -ne 0) {
         $detail = $result -join ' '
@@ -21,6 +23,7 @@ function Get-ApiJson([string]$Endpoint, [switch]$AllowMissing) {
     return ($result -join "`n") | ConvertFrom-Json
 }
 
+$null = Get-Command gh -ErrorAction Stop
 if ((Get-ApiJson 'user').login -cne $owner) { throw "Sign in to GitHub CLI as $owner." }
 if ($Tag -cnotmatch '\Av[0-9]{1,6}(\.[0-9]{1,6}){1,2}\z' -or
     $Repo -cnotmatch '\A[a-z0-9-]{3,40}\z') { throw 'Use the exact lower-case repository name and stable release tag.' }
