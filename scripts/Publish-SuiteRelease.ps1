@@ -7,6 +7,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'Portable-Package.ps1')
 $owner = 'nillynp'
 $target = "$owner/$Repo"
 
@@ -31,7 +32,7 @@ if ($source.visibility -cne 'public' -or $source.full_name -cne $target) {
 $catalogFile = Get-ApiJson "repos/$owner/nillyhub/contents/catalog.json?ref=main"
 $catalog = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($catalogFile.content)) | ConvertFrom-Json
 $registered = if ($Repo -ceq 'nillyhub') {
-    @([pscustomobject]@{ name = 'NillyHub'; prefix = 'NillyHub' })
+    @([pscustomobject]@{ name = 'NillyHub'; prefix = 'NillyHub'; launch = 'NillyHub.exe' })
 } else {
     @($catalog.apps | Where-Object { $_.repo -ceq $Repo })
 }
@@ -45,6 +46,7 @@ $name = "$($registered[0].prefix)-$Tag-Portable.zip"
 if ($file.PSIsContainer -or $file.Name -cne $name -or $file.Length -le 0 -or $file.Length -gt 32MB) {
     throw "Expected a non-empty $name of at most 32 MB."
 }
+Assert-NillyPortablePackage -Path $file.FullName -Repo $Repo -Launcher $registered[0].launch
 $digest = 'sha256:' + (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
 $release = Get-ApiJson "repos/$target/releases/tags/$Tag" -AllowMissing
 if (-not $release) {
@@ -52,8 +54,17 @@ if (-not $release) {
         Write-Host "$target $Tag can be published with $name ($digest)."
         return
     }
-    & gh release create $Tag $file.FullName --repo $target --title "$($registered[0].name) $Tag" --notes $Notes
-    if ($LASTEXITCODE -ne 0) { throw 'GitHub release creation failed.' }
+    $scratch = Join-Path ([IO.Path]::GetTempPath()) ('nillyhub-checksum-' + [Guid]::NewGuid().ToString('N'))
+    $null = New-Item -ItemType Directory -Path $scratch
+    try {
+        $checksumName = if ($Repo -ceq 'nillyhub') { 'SHA256SUMS_hub.txt' } else { 'SHA256SUMS.txt' }
+        $checksum = Join-Path $scratch $checksumName
+        [IO.File]::WriteAllText($checksum, "$($digest.Substring(7))  $name`n", [Text.Encoding]::ASCII)
+        & gh release create $Tag $file.FullName $checksum --repo $target --title "$($registered[0].name) $Tag" --notes $Notes
+        if ($LASTEXITCODE -ne 0) { throw 'GitHub release creation failed.' }
+    } finally {
+        Remove-Item -LiteralPath $scratch -Recurse -Force
+    }
     $release = Get-ApiJson "repos/$target/releases/tags/$Tag"
 }
 $asset = @($release.assets | Where-Object { $_.name -ceq $name })

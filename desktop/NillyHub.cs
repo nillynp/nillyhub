@@ -31,8 +31,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("NillyHub")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Nilly graphics (Sotiris Christos) — https://nillygraphics.com/")]
 [assembly: AssemblyTrademark("Nilly graphics / Nillygraphics — Sotiris Christos")]
-[assembly: AssemblyVersion("1.6.20.0")]
-[assembly: AssemblyFileVersion("1.6.20.0")]
+[assembly: AssemblyVersion("1.6.21.0")]
+[assembly: AssemblyFileVersion("1.6.21.0")]
 
 namespace NillyHub
 {
@@ -1322,7 +1322,9 @@ namespace NillyHub
 
         public static void InstallOrUpdate(SuiteApp app, Action<string> onProgress)
         {
-            string temp = Path.Combine(Path.GetTempPath(), "NillyHub-" + Guid.NewGuid().ToString("N"));
+            string suiteRoot = DetectSuiteRoot();
+            // Stage on the destination volume so the verified files can be moved without extracting twice.
+            string temp = Path.Combine(suiteRoot, ".nillyhub-install-" + Guid.NewGuid().ToString("N"));
             string zip = Path.Combine(temp, "portable.zip");
             string files = Path.Combine(temp, "package");
             Directory.CreateDirectory(files);
@@ -1370,14 +1372,10 @@ namespace NillyHub
                     catch { }
                 }
 
-                string suiteRoot = DetectSuiteRoot();
                 string target = Path.Combine(suiteRoot, app.FolderName);
                 string backup = target + ".previous-" + Guid.NewGuid().ToString("N").Substring(0, 8);
                 if (Directory.Exists(target) && (File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0)
                     throw new IOException("Ο φάκελος εγκατάστασης παραπέμπει αλλού.");
-
-                // Clean up stale backups from any earlier aborted runs
-                CleanupOldBackups(suiteRoot, app.FolderName);
 
                 bool previousMoved = false;
                 bool installing = false;
@@ -1395,9 +1393,8 @@ namespace NillyHub
                         if (!previousMoved && moveErr != null)
                             throw new IOException("Ο φάκελος " + app.DisplayName + " χρησιμοποιείται αυτή τη στιγμή. Κλείσε το πρόγραμμα ή τον Explorer στον φάκελο αυτό και ξαναδοκίμασε.");
                     }
-                    Directory.CreateDirectory(target);
+                    Directory.Move(files, target);
                     installing = true;
-                    ExtractZipSmart(zip, target);
                     if (!portableLauncher)
                     {
                         if (onProgress != null) onProgress("Μεταγλώττιση " + app.DisplayName + "...");
@@ -1470,17 +1467,6 @@ namespace NillyHub
             {
                 try { Directory.Delete(temp, true); } catch { }
             }
-        }
-
-        private static void CleanupOldBackups(string suiteRoot, string folderName)
-        {
-            try
-            {
-                string[] oldDirs = Directory.GetDirectories(suiteRoot, folderName + ".previous-*");
-                for (int i = 0; i < oldDirs.Length; i++)
-                    try { Directory.Delete(oldDirs[i], true); } catch { }
-            }
-            catch { }
         }
 
         internal static void ExtractZipSmart(string zipPath, string targetDir)
