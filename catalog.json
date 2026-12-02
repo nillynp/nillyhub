@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "hubVersion": "v1.6.18",
+  "hubVersion": "v1.6.20",
   "suiteSizeLabel": "1,69 MB",
   "apps": [
     {
@@ -398,6 +398,22 @@
       "ramWin": "200–450 MB (Electron/WinUI lag σε 1.000+ fonts)",
       "cpuGpuNilly": "Native GDI GetFontUnicodeRanges (0 lag σε 1.600+ fonts)",
       "cpuGpuWin": "Κολλάει στο scroll · χωρίς φίλτρο Ελληνικών ή A/B σύγκριση"
+    },
+    {
+      "id": "nillyshell",
+      "name": "NillyShell AI",
+      "featured": true,
+      "tag": "AI & PowerShell",
+      "desc": "Σύγκριση AI μοντέλων σε έως 4 πάνελ και ενσωματωμένο PowerShell.",
+      "folder": "NillyShellAI",
+      "launch": "NillyShellAI.exe",
+      "process": "NillyShellAI",
+      "icon": "NillyShellAI.ico",
+      "repo": "nillyshell-ai-downloads",
+      "prefix": "NillyShell-AI",
+      "latestVersion": "v1.0.0",
+      "site": "https://github.com/nillynp/nillyshell-ai-downloads/releases/latest",
+      "accent": "#FC961F"
     }
   ]
 }

@@ -1,4 +1,4 @@
-# NillyHub — All-in-One Launcher & Live GitHub Auto-Updater for NillyGraphics Suite (18 Free Tools)
+# NillyHub — All-in-One Launcher & Auto-Updater for NillyGraphics Suite
 
 > **Ένας πανάλαφρος (`~55 KB` ZIP!) κεντρικός Launcher & Auto-Updater για ΟΛΑ τα 18 δωρεάν Windows 10/11 εργαλεία της NillyGraphics Suite — μόλις `1,47 MB` σύνολο αντί ~6 GB βαριών εφαρμογών Windows & Adobe (`99,98%` ελαφρύτερα), με `0 MB` background RAM, `0` τηλεμετρία, SHA-256 επαλήθευση και ασφαλή 1-κλικ αντικατάσταση προεπιλογών Windows!**
 >
@@ -17,16 +17,18 @@
 
 ## Εγκατάσταση σε ΟΠΟΙΟΔΗΠΟΤΕ Windows 10/11 PC (100% Portable · Zero Admin)
 
-1. Κατέβασε το **`NillyHub-v1.6.10-Portable.zip`** (`55,4 KB`) από τα [GitHub Releases](https://github.com/nillynp/nillyhub/releases/latest) ή το [nillygraphics.com/product/nillyhub/el/](https://nillygraphics.com/product/nillyhub/el/).
+1. Κατέβασε το πιο πρόσφατο **`NillyHub-v*-Portable.zip`** από τα [GitHub Releases](https://github.com/nillynp/nillyhub/releases/latest).
 2. Αποσυμπίεσέ το και τρέξε το **`Install_NillyHub.bat`** *(δεν απαιτεί δικαιώματα Administrator!)*.
-3. Από μέσα εγκαθιστάς, ανοίγεις ή ενημερώνεις με 1 κλικ όποια από τα **18 δωρεάν εργαλεία** θέλεις (με αυτόματο έλεγχο **SHA-256**).
+3. Στο Hub πάτησε **Εγκατάσταση** στην εφαρμογή που θέλεις ή άνοιξε την καρτέλα **Updates** για ενημερώσεις (με αυτόματο έλεγχο **SHA-256**).
+
+Το **NillyHub v1.6.20+** βρίσκει νέες εφαρμογές και σταθερές εκδόσεις χωρίς λογαριασμό GitHub, στο άνοιγμα, με **Sync** και ανά 15 λεπτά όσο είναι ανοιχτό και δεν είναι ελαχιστοποιημένο. Ο συγχρονισμός δεν εγκαθιστά τίποτα. Αν το παλιό Hub εμφανίζει `403`, κατέβασε μία φορά την τελευταία έκδοση από τα [Releases](https://github.com/nillynp/nillyhub/releases/latest).
 
 ### Απεγκατάσταση
 Τρέξε το **`Uninstall_NillyHub.bat`** — αφαιρεί καθαρά τις συντομεύσεις χωρίς να αγγίξει τα αρχεία σου.
 
 ---
 
-## Και τα 18 Δωρεάν Εργαλεία της NillyGraphics Suite
+## Δωρεάν Εργαλεία της NillyGraphics Suite
 
 | Εργαλείο | Τι αντικαθιστά | Μέγεθος ZIP | Σελίδα & GitHub |
 | :--- | :--- | :---: | :--- |
@@ -49,6 +51,7 @@
 | **NillyZip Pro** | WinRAR (popups) / PeaZip — Native ZIP, RAR, 7Z & TAR | `39,1 KB` | [nillygraphics.com](https://nillygraphics.com/product/nillyzip-pro/el/) · [GitHub](https://github.com/nillynp/nillyzip-pro) |
 | **NillySearch Pro** | Windows SearchHost + Indexer (`350 MB RAM`) — Ακαριαία Αναζήτηση (0 services) | `36,4 KB` | [nillygraphics.com](https://nillygraphics.com/product/nillysearch-pro/el/) · [GitHub](https://github.com/nillynp/nillysearch-pro) |
 | **PC Manager & Tools** | Microsoft PC Manager / CPU-Z / Battery Report — 17 εργαλεία, QR/EAN-13 & Specs | `160,8 KB` | [nillygraphics.com](https://nillygraphics.com/nilly-pc-manager-tools/el/) · [GitHub](https://github.com/nillynp/nilly-pc-manager-tools) |
+| **NillyShell AI** | Σύγκριση AI μοντέλων σε έως 4 πάνελ και ενσωματωμένο PowerShell | `~90 KB` | [Δημόσιες λήψεις](https://github.com/nillynp/nillyshell-ai-downloads/releases/latest) |
 
 ---
 
@@ -57,3 +60,11 @@
 - **Απόρρητο:** 100% τοπική εκτέλεση, **0 τηλεμετρία**, **0 MB background RAM** όταν κλείσει. (Το `NillyHub` ελέγχει προαιρετικά μόνο για ενημερώσεις στο `github.com/nillynp`.)
 - **Όροι Χρήσης & Πολιτική Απορρήτου:** [nillygraphics.com/terms-and-conditions/el/#free-software](https://nillygraphics.com/terms-and-conditions/el/#free-software) · [nillygraphics.com/privacy-policy/el/](https://nillygraphics.com/privacy-policy/el/)
 - **Δημιουργός:** **[Nilly graphics (Sotiris Christos)](https://nillygraphics.com/)** · `info@nillygraphics.com`
+
+## Publishing apps and updates
+
+1. Register a new app once in `catalog.json` with its install folder, launcher, public download repository and ZIP filename prefix. For downloads without public source, use a separate distribution repository, as with [NillyShell AI](https://github.com/nillynp/nillyshell-ai-downloads).
+2. Publish a stable GitHub Release under `nillynp` with the asset `<prefix>-<tag>-Portable.zip` (for example `NillyShell-AI-v1.0.0-Portable.zip`). Use a tag such as `v1.0.0`, and include the expected launcher and `Install_<launcher-base>.ps1`. Drafts, pre-releases and assets without a GitHub SHA-256 digest are not indexed.
+3. Regenerate `releases.json` with `scripts/Update-ReleaseIndex.ps1` using an authenticated GitHub CLI, then publish the updated index on `main`. Once the scheduled GitHub Actions workflow is enabled, it will do this automatically. Existing apps do not need a new Hub build. The Hub reads this small public index and verifies the ZIP size and SHA-256 before installation.
+
+The Windows UI follows the native interaction patterns documented by Ariakit for [Button](https://ariakit.com/components/button) and [Tab](https://ariakit.com/components/tab): visible keyboard focus, Enter/Space actions, and arrow-key filter navigation. No Ariakit, React, or WebView runtime is bundled; the Nilly palette remains unchanged.

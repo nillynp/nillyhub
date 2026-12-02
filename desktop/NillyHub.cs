@@ -31,8 +31,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("NillyHub")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Nilly graphics (Sotiris Christos) — https://nillygraphics.com/")]
 [assembly: AssemblyTrademark("Nilly graphics / Nillygraphics — Sotiris Christos")]
-[assembly: AssemblyVersion("1.6.19.0")]
-[assembly: AssemblyFileVersion("1.6.19.0")]
+[assembly: AssemblyVersion("1.6.20.0")]
+[assembly: AssemblyFileVersion("1.6.20.0")]
 
 namespace NillyHub
 {
@@ -475,21 +475,16 @@ namespace NillyHub
         public string RepoName;
         public string SiteUrl;
         public Color AccentColor;
+        public bool Featured;
 
         public string LocalDir;
         public string LocalLaunchPath;
         public bool IsInstalled;
         public long LocalExeBytes;
-        public DateTime LocalBuildUtc;
-        public string InstalledPushedStamp;
         public string LocalVersion;
 
         public bool FoundOnGitHub;
-        public string DefaultBranch = "main";
-        public DateTime RemotePushedUtc;
-        public string RemotePushedRaw;
         public string RemoteVersion;
-        public string RemoteHomepage;
         public bool HasUpdate;
         public bool Busy;
 
@@ -503,55 +498,32 @@ namespace NillyHub
         public string CpuGpuWin;
     }
 
-    internal sealed class GitHubRepoInfo
+    internal sealed class PublicRelease
     {
-        public string Name;
-        public string Description;
-        public string Homepage;
-        public string DefaultBranch;
-        public string PushedAtRaw;
-        public DateTime PushedAtUtc;
+        public string Tag;
+        public string Sha256;
+        public long Bytes;
     }
 
     internal static class GitHubClient
     {
         public const string OWNER = "nillynp";
 
-        private static readonly string CiReleaseToken;
+        private static readonly object ReleaseIndexLock = new object();
 
         static GitHubClient()
         {
             try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls12; } catch { }
-            if (string.Equals(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase))
-            {
-                const string tokenVariable = "NILLYHUB_CI_RELEASES_TOKEN";
-                CiReleaseToken = Environment.GetEnvironmentVariable(tokenVariable);
-                Environment.SetEnvironmentVariable(tokenVariable, null, EnvironmentVariableTarget.Process);
-            }
         }
 
-        public static string HttpGet(string url)
+        // Clients use the public static files, not the rate-limited GitHub API.
+        private static string HttpGetConditional(string url, string etag, out string newEtag)
         {
-            string ignored;
-            return HttpGetConditional(url, null, out ignored);
-        }
-
-        // Supports HTTP ETag (If-None-Match -> 304 Not Modified uses 0 bandwidth & 0 GitHub rate-limit quota!)
-        public static string HttpGetConditional(string url, string etag, out string newEtag)
-        {
-            newEtag = etag;
+            newEtag = null;
             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
             req.UserAgent = "NillyHub/1.6 (https://nillygraphics.com/)";
-            req.Accept = "application/vnd.github+json";
+            req.AllowAutoRedirect = false;
             req.CachePolicy = new RequestCachePolicy(RequestCacheLevel.BypassCache);
-            if (!string.IsNullOrEmpty(CiReleaseToken) && req.RequestUri.Scheme == Uri.UriSchemeHttps
-                && req.RequestUri.IsDefaultPort && string.IsNullOrEmpty(req.RequestUri.UserInfo)
-                && string.Equals(req.RequestUri.Host, "api.github.com", StringComparison.OrdinalIgnoreCase))
-            {
-                // The job token is only for GitHub API requests and is never passed to an installer.
-                req.AllowAutoRedirect = false;
-                req.Headers[HttpRequestHeader.Authorization] = "Bearer " + CiReleaseToken;
-            }
             req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
             req.Timeout = 12000;
             req.ReadWriteTimeout = 15000;
@@ -560,97 +532,35 @@ namespace NillyHub
             {
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                 {
-                    string hdr = resp.Headers["ETag"];
-                    if (!string.IsNullOrEmpty(hdr)) newEtag = hdr;
+                    if (resp.StatusCode != HttpStatusCode.OK)
+                        throw new IOException("Μη αναμενόμενη απόκριση καταλόγου.");
+                    newEtag = resp.Headers["ETag"];
                     using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
-                        return sr.ReadToEnd();
+                    {
+                        char[] buffer = new char[4096];
+                        StringBuilder text = new StringBuilder();
+                        int count;
+                        while ((count = sr.Read(buffer, 0, buffer.Length)) != 0)
+                        {
+                            if (text.Length + count > 256 * 1024)
+                                throw new InvalidDataException("Ο κατάλογος είναι πολύ μεγάλος.");
+                            text.Append(buffer, 0, count);
+                        }
+                        return text.ToString();
+                    }
                 }
             }
             catch (WebException wex)
             {
                 HttpWebResponse hr = wex.Response as HttpWebResponse;
-                if (hr != null && hr.StatusCode == HttpStatusCode.NotModified)
+                if (hr != null)
                 {
+                    HttpStatusCode status = hr.StatusCode;
                     hr.Close();
-                    return null; // 304 Not Modified -> caller reuses local cache!
+                    if (status == HttpStatusCode.NotModified) return null;
                 }
                 throw;
             }
-        }
-
-        public static List<GitHubRepoInfo> LoadCachedRepos(string suiteRoot)
-        {
-            try
-            {
-                string cacheFile = Path.Combine(suiteRoot, ".nillyhub_repos_cache.json");
-                if (!File.Exists(cacheFile)) return null;
-                return ParseRepoListJson(File.ReadAllText(cacheFile, Encoding.UTF8));
-            }
-            catch { return null; }
-        }
-
-        public static List<GitHubRepoInfo> FetchAllOwnerRepos()
-        {
-            string ignored;
-            return FetchAllOwnerReposCached(null, false, out ignored);
-        }
-
-        public static List<GitHubRepoInfo> FetchAllOwnerReposCached(string suiteRoot, bool allowConditional, out string sourceLabel)
-        {
-            sourceLabel = "live";
-            string cacheFile = string.IsNullOrEmpty(suiteRoot) ? null : Path.Combine(suiteRoot, ".nillyhub_repos_cache.json");
-            string etagFile = string.IsNullOrEmpty(suiteRoot) ? null : Path.Combine(suiteRoot, ".nillyhub_repos.etag");
-            string prevEtag = null;
-            if (allowConditional && !string.IsNullOrEmpty(etagFile) && File.Exists(etagFile) && File.Exists(cacheFile))
-            {
-                try { prevEtag = File.ReadAllText(etagFile, Encoding.UTF8).Trim(); } catch { }
-            }
-
-            string newEtag;
-            string json = HttpGetConditional("https://api.github.com/users/" + OWNER + "/repos?per_page=60&sort=updated", prevEtag, out newEtag);
-            if (json == null && !string.IsNullOrEmpty(cacheFile) && File.Exists(cacheFile))
-            {
-                sourceLabel = "cached";
-                return ParseRepoListJson(File.ReadAllText(cacheFile, Encoding.UTF8));
-            }
-            if (string.IsNullOrEmpty(json)) return new List<GitHubRepoInfo>();
-
-            if (!string.IsNullOrEmpty(cacheFile))
-            {
-                try
-                {
-                    File.WriteAllText(cacheFile, json, Encoding.UTF8);
-                    if (!string.IsNullOrEmpty(newEtag)) File.WriteAllText(etagFile, newEtag, Encoding.UTF8);
-                }
-                catch { }
-            }
-            return ParseRepoListJson(json);
-        }
-
-        private static List<GitHubRepoInfo> ParseRepoListJson(string json)
-        {
-            List<GitHubRepoInfo> list = new List<GitHubRepoInfo>();
-            if (string.IsNullOrEmpty(json)) return list;
-            List<object> arr = MiniJson.Parse(json) as List<object>;
-            if (arr == null) return list;
-            for (int i = 0; i < arr.Count; i++)
-            {
-                Dictionary<string, object> o = arr[i] as Dictionary<string, object>;
-                if (o == null) continue;
-                string name = GetStr(o, "name");
-                if (string.IsNullOrEmpty(name)) continue;
-                GitHubRepoInfo info = new GitHubRepoInfo();
-                info.Name = name;
-                info.Description = GetStr(o, "description") ?? "";
-                info.Homepage = GetStr(o, "homepage") ?? "";
-                info.DefaultBranch = GetStr(o, "default_branch") ?? "main";
-                info.PushedAtRaw = GetStr(o, "pushed_at") ?? GetStr(o, "updated_at") ?? "";
-                DateTime dt;
-                if (DateTime.TryParse(info.PushedAtRaw, null, DateTimeStyles.AdjustToUniversal, out dt))
-                    info.PushedAtUtc = dt;
-                list.Add(info);
-            }
-            return list;
         }
 
         private static string GetStr(Dictionary<string, object> o, string key)
@@ -693,28 +603,98 @@ namespace NillyHub
 
         public static string FetchLiveCatalogJson(string suiteRoot, bool allowConditional)
         {
-            string url = "https://raw.githubusercontent.com/" + OWNER + "/nillyhub/main/catalog.json";
-            string cacheFile = string.IsNullOrEmpty(suiteRoot) ? null : Path.Combine(suiteRoot, ".nillyhub_catalog.json");
-            string etagFile = string.IsNullOrEmpty(suiteRoot) ? null : Path.Combine(suiteRoot, ".nillyhub_catalog.etag");
+            return FetchPublicJson(suiteRoot, "catalog", allowConditional, delegate(string json)
+            {
+                Dictionary<string, object> root = MiniJson.Parse(json) as Dictionary<string, object>;
+                object apps;
+                if (root == null || !root.TryGetValue("apps", out apps) || !(apps is List<object>))
+                    throw new InvalidDataException("Μη έγκυρος κατάλογος εφαρμογών.");
+            });
+        }
+
+        private static string FetchPublicJson(string suiteRoot, string name, bool allowConditional, Action<string> validate)
+        {
+            string url = "https://raw.githubusercontent.com/" + OWNER + "/nillyhub/main/" + name + ".json";
+            string cacheFile = Path.Combine(suiteRoot, ".nillyhub_" + name + ".json");
+            string etagFile = Path.Combine(suiteRoot, ".nillyhub_" + name + ".etag");
             string prevEtag = null;
-            if (allowConditional && !string.IsNullOrEmpty(etagFile) && File.Exists(etagFile) && File.Exists(cacheFile))
+            if (allowConditional && File.Exists(etagFile) && File.Exists(cacheFile))
             {
                 try { prevEtag = File.ReadAllText(etagFile, Encoding.UTF8).Trim(); } catch { }
             }
             string newEtag;
             string json = HttpGetConditional(url, prevEtag, out newEtag);
-            if (json == null && !string.IsNullOrEmpty(cacheFile) && File.Exists(cacheFile))
-                return File.ReadAllText(cacheFile, Encoding.UTF8);
-            if (!string.IsNullOrEmpty(json) && !string.IsNullOrEmpty(cacheFile))
+            if (json == null)
             {
                 try
                 {
-                    File.WriteAllText(cacheFile, json, Encoding.UTF8);
-                    if (!string.IsNullOrEmpty(newEtag)) File.WriteAllText(etagFile, newEtag, Encoding.UTF8);
+                    json = ReadSmallJsonFile(cacheFile);
+                    validate(json);
+                    return json;
                 }
-                catch { }
+                catch { json = HttpGetConditional(url, null, out newEtag); }
             }
+            if (string.IsNullOrEmpty(json)) throw new InvalidDataException("Κενός κατάλογος διανομής.");
+            validate(json);
+            try
+            {
+                if (File.Exists(etagFile)) File.Delete(etagFile);
+                File.WriteAllText(cacheFile, json, Encoding.UTF8);
+                if (!string.IsNullOrEmpty(newEtag)) File.WriteAllText(etagFile, newEtag, Encoding.UTF8);
+            }
+            catch { }
             return json;
+        }
+
+        private static string ReadSmallJsonFile(string path)
+        {
+            if (new FileInfo(path).Length > 1024 * 1024) throw new InvalidDataException("Cache too large.");
+            return File.ReadAllText(path, Encoding.UTF8);
+        }
+
+        public static Dictionary<string, PublicRelease> FetchReleaseIndex(string suiteRoot, bool allowConditional)
+        {
+            lock (ReleaseIndexLock)
+            {
+                Dictionary<string, PublicRelease> releases = null;
+                FetchPublicJson(suiteRoot, "releases", allowConditional, delegate(string json) { releases = ParseReleaseIndex(json); });
+                return releases;
+            }
+        }
+
+        public static Dictionary<string, PublicRelease> LoadCachedReleaseIndex(string suiteRoot)
+        {
+            try { return ParseReleaseIndex(ReadSmallJsonFile(Path.Combine(suiteRoot, ".nillyhub_releases.json"))); }
+            catch { return null; }
+        }
+
+        public static Dictionary<string, PublicRelease> ParseReleaseIndex(string json)
+        {
+            Dictionary<string, object> root = string.IsNullOrEmpty(json) || json.Length > 256 * 1024
+                ? null : MiniJson.Parse(json) as Dictionary<string, object>;
+            object schema, entries;
+            if (root == null || !root.TryGetValue("schema", out schema) || !object.Equals(schema, 1L) ||
+                !root.TryGetValue("releases", out entries) || !(entries is Dictionary<string, object>))
+                throw new InvalidDataException("Μη έγκυρος κατάλογος εκδόσεων.");
+
+            Dictionary<string, PublicRelease> result = new Dictionary<string, PublicRelease>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, object> item in (Dictionary<string, object>)entries)
+            {
+                Dictionary<string, object> entry = item.Value as Dictionary<string, object>;
+                if (entry == null || !Regex.IsMatch(item.Key, @"\A[a-z0-9-]{3,40}\z"))
+                    throw new InvalidDataException("Μη έγκυρη εγγραφή έκδοσης.");
+                string tag = GetStr(entry, "tag");
+                string hash = GetStr(entry, "sha256");
+                object size;
+                if (tag == null || !Regex.IsMatch(tag, @"\Av[0-9]{1,6}(\.[0-9]{1,6}){1,2}\z") ||
+                    hash == null || !Regex.IsMatch(hash, @"\A[0-9a-f]{64}\z") ||
+                    !entry.TryGetValue("bytes", out size) || !(size is long) || (long)size <= 0 ||
+                    (long)size > 32L * 1024 * 1024)
+                    throw new InvalidDataException("Η έκδοση δεν έχει έγκυρα στοιχεία ZIP ή SHA-256.");
+                result.Add(item.Key, new PublicRelease { Tag = tag, Sha256 = hash, Bytes = (long)size });
+            }
+            if (!result.ContainsKey("nillyhub")) throw new InvalidDataException("Λείπει η έκδοση NillyHub.");
+            return result;
         }
 
         public static string GetCachedIconPath(string suiteRoot, string repoName)
@@ -734,8 +714,7 @@ namespace NillyHub
                 string dst = Path.Combine(cacheDir, app.RepoName + ".ico");
                 if (File.Exists(dst) && new FileInfo(dst).Length > 100) return false;
 
-                string branch = string.IsNullOrEmpty(app.DefaultBranch) ? "main" : app.DefaultBranch;
-                string url = "https://raw.githubusercontent.com/" + OWNER + "/" + app.RepoName + "/" + branch + "/" + app.IconFile;
+                string url = "https://raw.githubusercontent.com/" + OWNER + "/" + app.RepoName + "/main/" + app.IconFile;
                 HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
                 req.UserAgent = "NillyHub/1.6 (https://nillygraphics.com/)";
                 req.Timeout = 8000;
@@ -767,37 +746,10 @@ namespace NillyHub
             try
             {
                 string cacheFile = Path.Combine(suiteRoot, ".nillyhub_catalog.json");
-                if (File.Exists(cacheFile)) return File.ReadAllText(cacheFile, Encoding.UTF8);
-                // Also support bundled catalog.json right next to NillyHub.exe on first offline run
-                string localFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "catalog.json");
-                if (File.Exists(localFile)) return File.ReadAllText(localFile, Encoding.UTF8);
+                if (File.Exists(cacheFile)) return ReadSmallJsonFile(cacheFile);
             }
             catch { }
             return null;
-        }
-
-        public static bool TryCheckHubSelfUpdate(DateTime hubRepoPushedUtc, string catalogHubVer, bool forceManual, out string newTag, out string zipUrl, out string sha256, out long sizeBytes)
-        {
-            newTag = null; zipUrl = null; sha256 = null; sizeBytes = 0;
-            try
-            {
-                Version curVer = Assembly.GetExecutingAssembly().GetName().Version;
-                Version catVer;
-                bool catalogNewer = TryParseTagVersion(catalogHubVer, out catVer) && catVer > curVer;
-                if (!forceManual && !catalogNewer && hubRepoPushedUtc != DateTime.MinValue)
-                {
-                    DateTime exeBuilt = File.GetLastWriteTimeUtc(Application.ExecutablePath);
-                    if (hubRepoPushedUtc < exeBuilt.AddMinutes(-5))
-                        return false;
-                }
-                string url = ResolvePortableZip("nillyhub", out newTag, out sha256, out sizeBytes);
-                Version remVer;
-                if (!TryParseTagVersion(newTag, out remVer) || remVer <= curVer)
-                    return false;
-                zipUrl = url;
-                return true;
-            }
-            catch { return false; }
         }
 
         public static bool TryParseTagVersion(string tag, out Version ver)
@@ -812,6 +764,7 @@ namespace NillyHub
             if (!int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out maj)) return false;
             if (!int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out min)) return false;
             if (parts.Length >= 3 && !int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out pat)) return false;
+            if (maj < 0 || min < 0 || pat < 0) return false;
             ver = new Version(maj, min, pat, 0);
             return true;
         }
@@ -825,7 +778,7 @@ namespace NillyHub
                 : string.Format(CultureInfo.InvariantCulture, "v{0}.{1}", v.Major, v.Minor);
         }
 
-        public static string ResolvePortableZip(string repoName, out string tag, out string digest, out long size)
+        private static string PortableZipUrl(string repoName, string tag)
         {
             string prefix;
             lock (PrefixLock)
@@ -833,54 +786,7 @@ namespace NillyHub
                 if (!PackagePrefixes.TryGetValue(repoName, out prefix))
                     throw new InvalidOperationException("Το repository δεν ανήκει στη λίστα πακέτων Nilly.");
             }
-            string json = HttpGet("https://api.github.com/repos/" + OWNER + "/" + repoName + "/releases/latest");
-            return ReadPortableAsset(json, repoName, prefix, out tag, out digest, out size);
-        }
-
-        internal static string ReadPortableAsset(string json, string repoName, string prefix, out string tag, out string digest, out long size)
-        {
-            if (string.IsNullOrEmpty(json) || json.Length > 256 * 1024)
-                throw new InvalidDataException("Μη έγκυρη απόκριση GitHub release.");
-            Dictionary<string, object> release = MiniJson.Parse(json) as Dictionary<string, object>;
-            object draftVal = null, preVal = null, tagVal = null, assetsVal = null;
-            if (release == null ||
-                !release.TryGetValue("draft", out draftVal) || !object.Equals(draftVal, false) ||
-                !release.TryGetValue("prerelease", out preVal) || !object.Equals(preVal, false))
-                throw new InvalidDataException("Χρειάζεται δημόσια σταθερή έκδοση.");
-            release.TryGetValue("tag_name", out tagVal);
-            tag = tagVal as string;
-            if (tag == null || !Regex.IsMatch(tag, @"^v[0-9]+(\.[0-9]+){1,2}$"))
-                throw new InvalidDataException("Μη αναγνωρισμένο tag έκδοσης.");
-            string name = prefix + "-" + tag + "-Portable.zip";
-            string url = "https://github.com/" + OWNER + "/" + repoName + "/releases/download/" + tag + "/" + name;
-            digest = null;
-            size = 0;
-            release.TryGetValue("assets", out assetsVal);
-            List<object> assets = assetsVal as List<object>;
-            if (assets != null)
-            {
-                for (int i = 0; i < assets.Count; i++)
-                {
-                    Dictionary<string, object> asset = assets[i] as Dictionary<string, object>;
-                    if (asset == null || !object.Equals(GetStr(asset, "name"), name)) continue;
-                    if (digest != null ||
-                        !object.Equals(GetStr(asset, "state"), "uploaded") ||
-                        !object.Equals(GetStr(asset, "browser_download_url"), url))
-                        throw new InvalidDataException("Το portable ZIP δεν αντιστοιχεί στη σταθερή έκδοση.");
-                    string rawDigest = GetStr(asset, "digest");
-                    if (rawDigest == null || !Regex.IsMatch(rawDigest, @"^sha256:[0-9a-f]{64}$"))
-                        throw new InvalidDataException("Απουσιάζει το SHA-256 του portable ZIP.");
-                    digest = rawDigest.Substring(7);
-                    object szObj;
-                    if (!asset.TryGetValue("size", out szObj))
-                        throw new InvalidDataException("Απουσιάζει το μέγεθος του portable ZIP.");
-                    size = Convert.ToInt64(szObj, CultureInfo.InvariantCulture);
-                    if (size <= 0 || size > 32L * 1024L * 1024L)
-                        throw new InvalidDataException("Μη αποδεκτό μέγεθος ZIP.");
-                }
-            }
-            if (digest == null) throw new FileNotFoundException("Δεν βρέθηκε επαληθεύσιμο portable ZIP.");
-            return url;
+            return "https://github.com/" + OWNER + "/" + repoName + "/releases/download/" + tag + "/" + prefix + "-" + tag + "-Portable.zip";
         }
 
         public static void DownloadVerifiedZip(string url, string destination, string expectedHash, long expectedBytes)
@@ -935,28 +841,17 @@ namespace NillyHub
             if (lastErr != null) throw lastErr;
         }
 
-        // Always resolves fresh live GitHub metadata right before downloading, and auto-re-resolves once if CDN/asset just rotated.
-        public static string DownloadVerifiedRelease(string repoName, string destination, Action<string> onProgress, out string tag)
+        public static void DownloadVerifiedRelease(string repoName, string destination, Action<string> onProgress, string localTag, out string tag)
         {
-            tag = null;
-            for (int round = 0; round < 2; round++)
-            {
-                string hash;
-                long bytes;
-                string url = ResolvePortableZip(repoName, out tag, out hash, out bytes);
-                if (onProgress != null) onProgress("Λήψη & SHA-256 έλεγχος (" + tag + ")...");
-                try
-                {
-                    DownloadVerifiedZip(url, destination, hash, bytes);
-                    return url;
-                }
-                catch (InvalidDataException)
-                {
-                    if (round == 0) { Thread.Sleep(500); continue; }
-                    throw;
-                }
-            }
-            throw new InvalidOperationException("Αποτυχία επαληθευμένης λήψης release.");
+            PublicRelease release;
+            if (!FetchReleaseIndex(SuiteCatalog.DetectSuiteRoot(), true).TryGetValue(repoName, out release))
+                throw new FileNotFoundException("Δεν υπάρχει δημόσιο, επαληθεύσιμο ZIP για αυτή την εφαρμογή.");
+            tag = release.Tag;
+            Version local, remote;
+            if (TryParseTagVersion(localTag, out local) && TryParseTagVersion(tag, out remote) && remote < local)
+                throw new InvalidOperationException("Η δημόσια έκδοση είναι παλαιότερη από την εγκατεστημένη.");
+            if (onProgress != null) onProgress("Λήψη & SHA-256 έλεγχος (" + tag + ")...");
+            DownloadVerifiedZip(PortableZipUrl(repoName, tag), destination, release.Sha256, release.Bytes);
         }
     }
 
@@ -995,6 +890,10 @@ namespace NillyHub
 
         public static List<SuiteApp> BuildBundledCatalog()
         {
+            // Older Windows CI exports this token. The public index does not use it;
+            // remove it before the workflow runs package installers in child processes.
+            if (string.Equals(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase))
+                Environment.SetEnvironmentVariable("NILLYHUB_CI_RELEASES_TOKEN", null, EnvironmentVariableTarget.Process);
             List<SuiteApp> apps = BuildDefaultCatalog();
             string catalogFile = Path.Combine(Path.GetDirectoryName(typeof(SuiteCatalog).Assembly.Location), "catalog.json");
             if (File.Exists(catalogFile))
@@ -1003,20 +902,6 @@ namespace NillyHub
                 MergeCatalogJson(apps, File.ReadAllText(catalogFile, Encoding.UTF8), DetectSuiteRoot(), ref suiteSizeLabel);
             }
             return apps;
-        }
-
-        public static string CatalogHubVersion;
-
-        public static string ParseCatalogHubVersion(string json)
-        {
-            if (string.IsNullOrEmpty(json) || json.Length > 256 * 1024) return null;
-            try
-            {
-                Dictionary<string, object> root = MiniJson.Parse(json) as Dictionary<string, object>;
-                if (root == null) return null;
-                return GitHubClient.NormalizeVersionTag(JStr(root, "hubVersion"));
-            }
-            catch { return null; }
         }
 
         // Dynamically merges new Nilly Suite apps from catalog.json (hosted in nillynp/nillyhub) with strict validation!
@@ -1034,15 +919,10 @@ namespace NillyHub
                     string lbl = szObj as string;
                     if (!string.IsNullOrEmpty(lbl) && lbl.Length <= 24) suiteSizeLabel = lbl;
                 }
-                string hv = GitHubClient.NormalizeVersionTag(JStr(root, "hubVersion"));
-                if (!string.IsNullOrEmpty(hv)) CatalogHubVersion = hv;
                 object appsObj;
                 if (!root.TryGetValue("apps", out appsObj)) return false;
                 List<object> list = appsObj as List<object>;
                 if (list == null) return false;
-
-                HashSet<string> existingRepos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                for (int i = 0; i < apps.Count; i++) existingRepos.Add(apps[i].RepoName);
 
                 for (int i = 0; i < list.Count; i++)
                 {
@@ -1069,40 +949,35 @@ namespace NillyHub
                         !Regex.IsMatch(prefix, @"^[A-Za-z0-9\-]{3,40}$") ||
                         !Regex.IsMatch(folder, @"^[A-Za-z0-9_]{3,40}$") ||
                         !Regex.IsMatch(launch, @"^[A-Za-z0-9_\-\.]{3,48}$") ||
-                        launch.IndexOf("..", StringComparison.Ordinal) >= 0)
+                        launch.IndexOf("..", StringComparison.Ordinal) >= 0 ||
+                        (icon.Length != 0 && !Regex.IsMatch(icon, @"\A[A-Za-z0-9_-]{1,44}\.ico\z", RegexOptions.IgnoreCase)) ||
+                        (proc.Length != 0 && !Regex.IsMatch(proc, @"\A[A-Za-z0-9_-]{1,44}\z")))
                         continue;
                     if (!site.StartsWith("https://nillygraphics.com/", StringComparison.OrdinalIgnoreCase) &&
                         !site.StartsWith("https://github.com/nillynp/", StringComparison.OrdinalIgnoreCase))
                         site = "https://nillygraphics.com/";
 
-                    GitHubClient.RegisterDynamicPrefix(repo, prefix);
                     SuiteApp targetApp = null;
                     for (int k = 0; k < apps.Count; k++)
                         if (apps[k].RepoName.Equals(repo, StringComparison.OrdinalIgnoreCase)) { targetApp = apps[k]; break; }
 
                     if (targetApp == null)
                     {
+                        if (repo == "nillyhub" || apps.Exists(delegate(SuiteApp a)
+                        {
+                            return a.Id == id || a.FolderName.Equals(folder, StringComparison.OrdinalIgnoreCase);
+                        })) continue;
                         targetApp = Make(id, name, tag, desc, folder, launch, proc, icon, repo, site, ParseHexColor(accentHex, Color.FromArgb(102, 217, 239)));
                         if (!string.IsNullOrEmpty(suiteRoot)) RefreshLocalState(targetApp, suiteRoot);
                         apps.Add(targetApp);
-                        existingRepos.Add(repo);
                         addedAny = true;
                     }
-                    // Populate rich resource comparison fields & latest release version for BOTH existing & newly discovered apps!
+                    GitHubClient.RegisterDynamicPrefix(repo, prefix);
+                    object featured;
+                    targetApp.Featured = o.TryGetValue("featured", out featured) && object.Equals(featured, true);
                     ApplyCompareStrings(targetApp,
                         JStr(o, "replaces"), JStr(o, "diskNilly"), JStr(o, "diskWin"),
                         JStr(o, "ramNilly"), JStr(o, "ramWin"), JStr(o, "cpuGpuNilly"), JStr(o, "cpuGpuWin"));
-                    string latestVer = GitHubClient.NormalizeVersionTag(JStr(o, "latestVersion"));
-                    if (!string.IsNullOrEmpty(latestVer))
-                    {
-                        Version incV, curRemV;
-                        if (!GitHubClient.TryParseTagVersion(targetApp.RemoteVersion, out curRemV) ||
-                            (GitHubClient.TryParseTagVersion(latestVer, out incV) && incV >= curRemV))
-                        {
-                            targetApp.RemoteVersion = latestVer;
-                            ComputeUpdateFlag(targetApp);
-                        }
-                    }
                 }
             }
             catch { }
@@ -1166,13 +1041,21 @@ namespace NillyHub
             // 3. Windows Registry HKCU\Software\Classes\Applications\<LaunchFile>\shell\open\command
             try
             {
-                using (RegistryKey rk = Registry.CurrentUser.OpenSubKey(@"Software\Classes\Applications\" + app.LaunchFile + @"\shell\open\command"))
+                string[] keys =
                 {
-                    if (rk != null)
+                    @"Software\Classes\Applications\" + app.LaunchFile + @"\shell\open\command",
+                    @"Software\Classes\Directory\shell\" + app.FolderName + @"\command"
+                };
+                foreach (string key in keys)
+                {
+                    using (RegistryKey rk = Registry.CurrentUser.OpenSubKey(key))
                     {
+                        if (rk == null) continue;
                         string cmd = rk.GetValue("") as string;
                         string extracted = ExtractExeFromCommand(cmd);
-                        if (!string.IsNullOrEmpty(extracted) && File.Exists(extracted)) return extracted;
+                        if (!string.IsNullOrEmpty(extracted) &&
+                            string.Equals(Path.GetFileName(extracted), app.LaunchFile, StringComparison.OrdinalIgnoreCase) &&
+                            File.Exists(extracted)) return extracted;
                     }
                 }
             }
@@ -1218,6 +1101,7 @@ namespace NillyHub
                 string[] dirs = new string[]
                 {
                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Nilly graphics"),
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "NillyGraphics"),
                     Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
                     Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
                 };
@@ -1309,18 +1193,14 @@ namespace NillyHub
             {
                 try
                 {
-                    FileInfo fi = new FileInfo(app.LocalLaunchPath);
-                    app.LocalExeBytes = fi.Length;
-                    app.LocalBuildUtc = fi.LastWriteTimeUtc;
-                    string stampPath = Path.Combine(app.LocalDir, ".nilly_pushed");
-                    app.InstalledPushedStamp = File.Exists(stampPath) ? File.ReadAllText(stampPath, Encoding.UTF8).Trim() : null;
+                    app.LocalExeBytes = new FileInfo(app.LocalLaunchPath).Length;
                     app.LocalVersion = ReadLocalVersion(app);
                 }
                 catch { }
             }
             else
             {
-                app.LocalExeBytes = 0; app.LocalBuildUtc = DateTime.MinValue; app.InstalledPushedStamp = null; app.LocalVersion = null;
+                app.LocalExeBytes = 0; app.LocalVersion = null;
             }
             ComputeUpdateFlag(app);
         }
@@ -1328,14 +1208,23 @@ namespace NillyHub
         public static string ReadLocalVersion(SuiteApp app)
         {
             if (app == null || !app.IsInstalled || string.IsNullOrEmpty(app.LocalLaunchPath)) return null;
+            string recorded = null;
             try
             {
+                if (!string.IsNullOrEmpty(app.LocalDir))
+                {
+                    string vf = Path.Combine(app.LocalDir, ".nilly_version");
+                    if (File.Exists(vf))
+                    {
+                        recorded = GitHubClient.NormalizeVersionTag(File.ReadAllText(vf, Encoding.UTF8).Trim());
+                    }
+                }
                 if (app.LocalLaunchPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(app.LocalLaunchPath))
                 {
                     FileVersionInfo fvi = FileVersionInfo.GetVersionInfo(app.LocalLaunchPath);
                     string fv = !string.IsNullOrEmpty(fvi.FileVersion) ? fvi.FileVersion : fvi.ProductVersion;
                     string norm = GitHubClient.NormalizeVersionTag(fv);
-                    if (!string.IsNullOrEmpty(norm)) return norm;
+                    if (!string.IsNullOrEmpty(norm)) return NewestLocalVersion(recorded, norm);
                 }
                 else if (string.Equals(app.RepoName, "nilly-pc-manager-tools", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(app.LocalDir))
                 {
@@ -1349,41 +1238,40 @@ namespace NillyHub
                                 string line = sr.ReadLine();
                                 if (line == null) break;
                                 Match m = Regex.Match(line, @"\$AppVersion\s*=\s*[""']([0-9]+\.[0-9]+(?:\.[0-9]+)?)[""']");
-                                if (m.Success) return GitHubClient.NormalizeVersionTag(m.Groups[1].Value);
+                                if (m.Success) return NewestLocalVersion(recorded, GitHubClient.NormalizeVersionTag(m.Groups[1].Value));
                             }
                         }
                     }
                 }
-                if (!string.IsNullOrEmpty(app.LocalDir))
-                {
-                    string vf = Path.Combine(app.LocalDir, ".nilly_version");
-                    if (File.Exists(vf))
-                    {
-                        string norm = GitHubClient.NormalizeVersionTag(File.ReadAllText(vf, Encoding.UTF8).Trim());
-                        if (!string.IsNullOrEmpty(norm)) return norm;
-                    }
-                }
             }
             catch { }
-            return null;
+            return recorded;
+        }
+
+        private static string NewestLocalVersion(string recorded, string detected)
+        {
+            Version a, b;
+            return GitHubClient.TryParseTagVersion(recorded, out a) &&
+                (!GitHubClient.TryParseTagVersion(detected, out b) || a > b) ? recorded : detected;
         }
 
         public static void ComputeUpdateFlag(SuiteApp app)
         {
-            if (!app.IsInstalled) { app.HasUpdate = false; return; }
             Version locVer, remVer;
-            if (GitHubClient.TryParseTagVersion(app.LocalVersion, out locVer) && GitHubClient.TryParseTagVersion(app.RemoteVersion, out remVer))
+            app.HasUpdate = app.IsInstalled && app.FoundOnGitHub &&
+                GitHubClient.TryParseTagVersion(app.LocalVersion, out locVer) &&
+                GitHubClient.TryParseTagVersion(app.RemoteVersion, out remVer) && remVer > locVer;
+        }
+
+        public static void ApplyReleaseIndex(List<SuiteApp> apps, Dictionary<string, PublicRelease> releases)
+        {
+            foreach (SuiteApp app in apps)
             {
-                app.HasUpdate = (remVer > locVer);
-                return;
+                PublicRelease release;
+                app.FoundOnGitHub = releases.TryGetValue(app.RepoName, out release);
+                app.RemoteVersion = app.FoundOnGitHub ? release.Tag : null;
+                ComputeUpdateFlag(app);
             }
-            if (!app.FoundOnGitHub || app.RemotePushedUtc == DateTime.MinValue) { app.HasUpdate = false; return; }
-            if (!string.IsNullOrEmpty(app.InstalledPushedStamp))
-            {
-                app.HasUpdate = !app.InstalledPushedStamp.Equals(app.RemotePushedRaw, StringComparison.OrdinalIgnoreCase);
-                return;
-            }
-            app.HasUpdate = (app.RemotePushedUtc > app.LocalBuildUtc.AddMinutes(5));
         }
 
         private static bool IsTrayUtility(string processName)
@@ -1445,7 +1333,7 @@ namespace NillyHub
                 GitHubClient.DownloadVerifiedRelease(app.RepoName, zip, delegate(string m)
                 {
                     if (onProgress != null) onProgress(app.DisplayName + ": " + m);
-                }, out tag);
+                }, ReadLocalVersion(app), out tag);
                 ExtractZipSmart(zip, files);
 
                 string installerName = "Install_" + Path.GetFileNameWithoutExtension(app.LaunchFile) + ".ps1";
@@ -1543,14 +1431,7 @@ namespace NillyHub
                     }
                     if (!File.Exists(Path.Combine(target, app.LaunchFile)))
                         throw new FileNotFoundException("Ο installer δεν δημιούργησε το αναμενόμενο αρχείο εκκίνησης.");
-                    if (!string.IsNullOrEmpty(app.RemotePushedRaw))
-                        File.WriteAllText(Path.Combine(target, ".nilly_pushed"), app.RemotePushedRaw, Encoding.UTF8);
-                    string normTag = GitHubClient.NormalizeVersionTag(tag);
-                    if (!string.IsNullOrEmpty(normTag))
-                    {
-                        File.WriteAllText(Path.Combine(target, ".nilly_version"), normTag, Encoding.UTF8);
-                        app.RemoteVersion = normTag;
-                    }
+                    File.WriteAllText(Path.Combine(target, ".nilly_version"), tag, Encoding.UTF8);
 
                     // Verified clean install: remove temporary rollback backup so disk stays spotless!
                     if (previousMoved && Directory.Exists(backup))
@@ -1680,7 +1561,10 @@ namespace NillyHub
             Width = 172;
             Height = 176;
             Margin = new Padding(8);
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            TabStop = true;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
+            AccessibleName = app.DisplayName;
+            AccessibleRole = AccessibleRole.PushButton;
 
             int btnSz = 24;
             int gap = 6;
@@ -1696,6 +1580,10 @@ namespace NillyHub
         public void RefreshTile(bool dark)
         {
             _dark = dark;
+            _lastTipZone = -99;
+            AccessibleDescription = App.Busy ? "Σε εξέλιξη." :
+                App.IsInstalled ? (App.HasUpdate ? "Διαθέσιμη ενημέρωση. " : "") + "Enter για άνοιγμα, Shift+F10 για ενέργειες." :
+                App.FoundOnGitHub ? "Enter για εγκατάσταση, Shift+F10 για ενέργειες." : "Δεν υπάρχει διαθέσιμη εγκατάσταση.";
             EnsureIconLoaded();
             Invalidate();
         }
@@ -1753,6 +1641,12 @@ namespace NillyHub
                 g.FillPath(br, gp);
                 g.DrawPath(bp, gp);
             }
+            if (Focused && ShowFocusCues)
+            {
+                using (GraphicsPath gp = IconLoader.RoundRectF(3f, 3f, Width - 7f, Height - 7f, 10f))
+                using (Pen pen = new Pen(Color.FromArgb(252, 150, 31), 2f))
+                    g.DrawPath(pen, gp);
+            }
 
             if (App.Busy)
             {
@@ -1769,7 +1663,7 @@ namespace NillyHub
             }
             else if (App.FoundOnGitHub)
             {
-                DrawTinyPill(g, "0€", Color.FromArgb(22, 48, 60), Color.FromArgb(102, 217, 239));
+                DrawTinyPill(g, "ΕΓΚΑΤΑΣΤΑΣΗ", Color.FromArgb(22, 48, 60), Color.FromArgb(102, 217, 239));
             }
 
             if (_iconBmp != null)
@@ -1952,34 +1846,54 @@ namespace NillyHub
                 return;
             }
             if (e.Button != MouseButtons.Left) return;
+            Focus();
             if (App.Busy) return;
             int bi = HitTestBtn(e.Location);
             if (bi == 1) { if (App.FoundOnGitHub && UpdateClicked != null) UpdateClicked(App); }
             else if (bi == 2) { if (App.IsInstalled && FolderClicked != null) FolderClicked(App); }
             else if (bi == 3) { if (SiteClicked != null) SiteClicked(App); }
             else if (bi == 4) { if (InfoClicked != null) InfoClicked(App); }
-            else
-            {
-                if (App.IsInstalled) { if (LaunchClicked != null) LaunchClicked(App); }
-                else if (App.FoundOnGitHub && UpdateClicked != null) UpdateClicked(App);
-            }
+            else if (bi == 0 || App.IsInstalled ||
+                     (e.Y >= 9 && e.Y < 25 && e.X >= Width - TextRenderer.MeasureText("ΕΓΚΑΤΑΣΤΑΣΗ", FontBadge).Width - 16 && e.X < Width - 10))
+                InvokePrimaryAction();
             base.OnMouseClick(e);
         }
+
+        private void InvokePrimaryAction()
+        {
+            if (App.Busy) return;
+            if (App.IsInstalled) { if (LaunchClicked != null) LaunchClicked(App); }
+            else if (App.FoundOnGitHub && UpdateClicked != null) UpdateClicked(App);
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == Keys.Enter || keyData == Keys.Space)
+            {
+                InvokePrimaryAction();
+                return true;
+            }
+            if (keyData == (Keys.Shift | Keys.F10) || keyData == Keys.Apps)
+            {
+                ShowTileContextMenu(new Point(8, Height - 8));
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
 
         private void ShowTileContextMenu(Point loc)
         {
             ContextMenuStrip cms = new ContextMenuStrip();
             ToolStripMenuItem miRun = new ToolStripMenuItem(App.IsInstalled ? ("▶  Άνοιγμα " + App.DisplayName) : ("↓  Εγκατάσταση " + App.DisplayName + " (0€)"));
-            miRun.Enabled = App.IsInstalled || App.FoundOnGitHub;
-            miRun.Click += delegate
-            {
-                if (App.IsInstalled) { if (LaunchClicked != null) LaunchClicked(App); }
-                else if (App.FoundOnGitHub && UpdateClicked != null) UpdateClicked(App);
-            };
+            miRun.Enabled = !App.Busy && (App.IsInstalled || App.FoundOnGitHub);
+            miRun.Click += delegate { InvokePrimaryAction(); };
             cms.Items.Add(miRun);
 
             ToolStripMenuItem miUpd = new ToolStripMenuItem(App.HasUpdate ? "↻  Ενημέρωση από GitHub (Νέα έκδοση!)" : "↻  Έλεγχος / Επανεγκατάσταση από GitHub");
-            miUpd.Enabled = App.FoundOnGitHub && !App.Busy;
+            miUpd.Enabled = App.IsInstalled && App.FoundOnGitHub && !App.Busy;
             miUpd.Click += delegate { if (UpdateClicked != null) UpdateClicked(App); };
             cms.Items.Add(miUpd);
 
@@ -2261,8 +2175,8 @@ namespace NillyHub
         private Panel _footer;
         private Label _lblStatus, _lblCredit;
         private AkButton _btnHubUpd;
-        private string _hubUpdTag, _hubUpdUrl, _hubUpdSha;
-        private long _hubUpdSize;
+        private string _hubUpdTag;
+        private System.Windows.Forms.Timer _syncTimer;
         private bool _hubUpdating = false;
         private string _suiteSizeLabel = "1,65 MB";
 
@@ -2297,18 +2211,22 @@ namespace NillyHub
             _hubLogoBmp = IconLoader.LoadCrispIcon(icoPath, 32) ?? IconLoader.DrawPlaceholderIcon("hub", "NillyHub", Color.FromArgb(252, 150, 31), 32);
 
             BuildUi();
-            CreateTilesOnce();
             LoadInstantCache();
+            EnsureTilesForAllApps();
             ApplyFilters();
             _dark = ReadSuiteDark(true);
             ApplyTheme();
 
             if (!smokeMode)
             {
+                _syncTimer = new System.Windows.Forms.Timer { Interval = 15 * 60 * 1000 };
+                _syncTimer.Tick += delegate { if (WindowState != FormWindowState.Minimized) CheckGitHubUpdatesAsync(false); };
+                FormClosed += delegate { _syncTimer.Dispose(); };
                 Shown += delegate
                 {
                     Native.SetCueBanner(_txtSearch, "Αναζήτηση… (Ctrl+F)");
                     CheckGitHubUpdatesAsync(false);
+                    _syncTimer.Start();
                     Native.TrimWorkingSet();
                 };
             }
@@ -2360,16 +2278,38 @@ namespace NillyHub
             _leftBrand.Controls.AddRange(new Control[] { picLogo, _lblTitle, _lblCount });
 
             _btnTheme = MkPill("", 34, AkKind.Secondary, AkIcon.Sun, delegate { _dark = !_dark; SaveSuiteDark(_dark); ApplyTheme(); });
+            _btnTheme.AccessibleName = "Αλλαγή εμφάνισης (σκούρα ή φωτεινή)";
             _btnWinSwap = MkPill("Windows", 98, AkKind.Secondary, AkIcon.Swap, delegate { OpenWindowsSwitchWizard(); });
             _btnSuiteAll = MkPill("Σουίτα & Win Defaults", 178, AkKind.AccentOutline, AkIcon.Download, delegate { InstallOrUpdateFullSuite(); });
             _btnCheck = MkPill("Sync", 74, AkKind.Secondary, AkIcon.Refresh, delegate { CheckGitHubUpdatesAsync(true); });
 
-            _txtSearch = new TextBox { Width = 140, Height = 26, BorderStyle = BorderStyle.FixedSingle, Font = FontInput };
-            _txtSearch.TextChanged += delegate { ApplyFilters(); };
+            _txtSearch = new TextBox { Width = 140, Height = 26, BorderStyle = BorderStyle.FixedSingle, Font = FontInput, AccessibleName = "Αναζήτηση εφαρμογών" };
+            _txtSearch.TextChanged += delegate { ApplyFilters(false); };
 
-            _btnFUpd = MkPill("Updates", 84, AkKind.Tab, AkIcon.None, delegate { _filterMode = "updates"; ApplyFilters(); StylePills(); });
-            _btnFInst = MkPill("Τοπικά", 90, AkKind.Tab, AkIcon.None, delegate { _filterMode = "installed"; ApplyFilters(); StylePills(); });
-            _btnFAll = MkPill("Όλα", 78, AkKind.Tab, AkIcon.None, delegate { _filterMode = "all"; ApplyFilters(); StylePills(); });
+            _btnFUpd = MkPill("Updates", 84, AkKind.Tab, AkIcon.None, delegate { _filterMode = "updates"; ApplyFilters(false); StylePills(); });
+            _btnFInst = MkPill("Τοπικά", 90, AkKind.Tab, AkIcon.None, delegate { _filterMode = "installed"; ApplyFilters(false); StylePills(); });
+            _btnFAll = MkPill("Όλα", 78, AkKind.Tab, AkIcon.None, delegate { _filterMode = "all"; ApplyFilters(false); StylePills(); });
+            AkButton[] filters = { _btnFAll, _btnFInst, _btnFUpd };
+            for (int i = 0; i < filters.Length; i++)
+            {
+                int current = i;
+                filters[i].PreviewKeyDown += delegate(object sender, PreviewKeyDownEventArgs e)
+                {
+                    if (e.KeyCode == Keys.Left || e.KeyCode == Keys.Right || e.KeyCode == Keys.Home || e.KeyCode == Keys.End)
+                        e.IsInputKey = true;
+                };
+                filters[i].KeyDown += delegate(object sender, KeyEventArgs e)
+                {
+                    int next = e.KeyCode == Keys.Left ? (current + 2) % 3 :
+                        e.KeyCode == Keys.Right ? (current + 1) % 3 :
+                        e.KeyCode == Keys.Home ? 0 : e.KeyCode == Keys.End ? 2 : -1;
+                    if (next < 0) return;
+                    filters[next].Focus();
+                    filters[next].PerformClick();
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                };
+            }
 
             _sharedTip.SetToolTip(_btnCheck, "Συγχρονισμός GitHub");
             _sharedTip.SetToolTip(_btnSuiteAll, "Εγκαθιστά όλη τη NillyGraphics Suite & αντικαθιστά με ασφάλεια τα βαριά Windows Defaults (Zero Admin · SHA-256 · 100% αναστρέψιμο)");
@@ -2421,6 +2361,9 @@ namespace NillyHub
             };
             _grid.HandleCreated += delegate { Native.SetDarkScrollbars(_grid, _dark); };
             _grid.Resize += delegate { LayoutGridPadding(); };
+            _header.TabIndex = 0;
+            _grid.TabIndex = 1;
+            _footer.TabIndex = 2;
 
             // CRITICAL WinForms Docking Order: back-to-front!
             Controls.Add(_grid);
@@ -2522,11 +2465,6 @@ namespace NillyHub
                 _grid.Padding = new Padding(leftPad, 14, 12, 16);
         }
 
-        private void CreateTilesOnce()
-        {
-            EnsureTilesForAllApps();
-        }
-
         private void EnsureTilesForAllApps()
         {
             HashSet<SuiteApp> have = new HashSet<SuiteApp>();
@@ -2546,8 +2484,7 @@ namespace NillyHub
                 };
                 tile.SiteClicked += delegate(SuiteApp ap)
                 {
-                    string u = !string.IsNullOrEmpty(ap.RemoteHomepage) ? ap.RemoteHomepage :
-                               (!string.IsNullOrEmpty(ap.SiteUrl) ? ap.SiteUrl : ("https://github.com/" + GitHubClient.OWNER + "/" + ap.RepoName));
+                    string u = !string.IsNullOrEmpty(ap.SiteUrl) ? ap.SiteUrl : ("https://github.com/" + GitHubClient.OWNER + "/" + ap.RepoName);
                     try { Process.Start(new ProcessStartInfo(u) { UseShellExecute = true }); } catch { }
                 };
                 tile.InfoClicked += OnShowAppInfo;
@@ -2555,6 +2492,7 @@ namespace NillyHub
                 tile.RefreshTile(_dark);
                 _tiles.Add(tile);
                 _grid.Controls.Add(tile);
+                if (tile.App.Featured) _grid.Controls.SetChildIndex(tile, 0);
                 anyNew = true;
             }
             _grid.ResumeLayout(anyNew);
@@ -2569,26 +2507,21 @@ namespace NillyHub
 
         private void LoadInstantCache()
         {
-            // Merge bundled catalog.json first (instant accurate versions offline), then any newer live-cached catalog on top
+            // Merge bundled and last-known public data before drawing the cards.
             try
             {
                 string localCat = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "catalog.json");
                 if (File.Exists(localCat))
                 {
                     SuiteCatalog.MergeCatalogJson(_apps, File.ReadAllText(localCat, Encoding.UTF8), _suiteRoot, ref _suiteSizeLabel);
-                    EnsureTilesForAllApps();
                 }
             }
             catch { }
             string catJson = GitHubClient.LoadCachedCatalogJson(_suiteRoot);
             if (!string.IsNullOrEmpty(catJson))
-            {
                 SuiteCatalog.MergeCatalogJson(_apps, catJson, _suiteRoot, ref _suiteSizeLabel);
-                EnsureTilesForAllApps();
-            }
-            List<GitHubRepoInfo> cached = GitHubClient.LoadCachedRepos(_suiteRoot);
-            if (cached != null && cached.Count > 0)
-                ApplyRepoListToApps(cached, false);
+            Dictionary<string, PublicRelease> cached = GitHubClient.LoadCachedReleaseIndex(_suiteRoot);
+            if (cached != null) ApplyPublicReleases(cached);
         }
 
         private static AkButton MkPill(string txt, int w, AkKind kind, AkIcon icon, EventHandler onClick)
@@ -2708,12 +2641,16 @@ namespace NillyHub
             _btnFAll.Active = (_filterMode == "all");
             _btnFInst.Active = (_filterMode == "installed");
             _btnFUpd.Active = (_filterMode == "updates");
+            _btnFAll.TabStop = _btnFAll.Active;
+            _btnFInst.TabStop = _btnFInst.Active;
+            _btnFUpd.TabStop = _btnFUpd.Active;
+            foreach (AkButton button in new[] { _btnFAll, _btnFInst, _btnFUpd })
+                button.AccessibleDescription = button.Active ? "Ενεργό φίλτρο" : "Φίλτρο εφαρμογών";
             _btnFAll.Dark = _dark; _btnFInst.Dark = _dark; _btnFUpd.Dark = _dark;
             _btnFAll.Invalidate(); _btnFInst.Invalidate(); _btnFUpd.Invalidate();
         }
 
-        // Zero-allocation instant visibility filter (no Win32 control churn, no icon reload!)
-        private void ApplyFilters()
+        private void ApplyFilters(bool refreshTiles = true)
         {
             string q = (_txtSearch.Text ?? "").Trim();
             int inst = 0, upd = 0;
@@ -2736,7 +2673,7 @@ namespace NillyHub
                     show = false;
 
                 if (tile.Visible != show) tile.Visible = show;
-                tile.RefreshTile(_dark);
+                if (refreshTiles) tile.RefreshTile(_dark);
             }
             _grid.ResumeLayout(true);
 
@@ -2758,8 +2695,7 @@ namespace NillyHub
                 },
                 delegate(SuiteApp a)
                 {
-                    string u = !string.IsNullOrEmpty(a.RemoteHomepage) ? a.RemoteHomepage :
-                               (!string.IsNullOrEmpty(a.SiteUrl) ? a.SiteUrl : ("https://github.com/" + GitHubClient.OWNER + "/" + a.RepoName));
+                    string u = !string.IsNullOrEmpty(a.SiteUrl) ? a.SiteUrl : ("https://github.com/" + GitHubClient.OWNER + "/" + a.RepoName);
                     try { Process.Start(new ProcessStartInfo(u) { UseShellExecute = true }); } catch { }
                 }))
             {
@@ -2868,32 +2804,12 @@ namespace NillyHub
 
             Thread th = new Thread(delegate()
             {
-                List<GitHubRepoInfo> repos = null;
+                Dictionary<string, PublicRelease> releases = null;
                 string liveCatalogJson = null;
-                string err = null;
-                string src = "live";
-                bool hasHubUpd = false;
-                string hTag = null, hUrl = null, hSha = null;
-                long hSize = 0;
-                try
-                {
-                    if (forceManual)
-                    {
-                        try { File.Delete(Path.Combine(_suiteRoot, ".nillyhub_repos.etag")); } catch { }
-                    }
-                    try { liveCatalogJson = GitHubClient.FetchLiveCatalogJson(_suiteRoot, !forceManual); } catch { }
-                    string catHubVer = SuiteCatalog.ParseCatalogHubVersion(liveCatalogJson) ?? SuiteCatalog.CatalogHubVersion;
-                    repos = GitHubClient.FetchAllOwnerReposCached(_suiteRoot, !forceManual, out src);
-                    DateTime hubPushed = DateTime.MinValue;
-                    if (repos != null)
-                    {
-                        for (int i = 0; i < repos.Count; i++)
-                            if (string.Equals(repos[i].Name, "nillyhub", StringComparison.OrdinalIgnoreCase))
-                            { hubPushed = repos[i].PushedAtUtc; break; }
-                    }
-                    hasHubUpd = GitHubClient.TryCheckHubSelfUpdate(hubPushed, catHubVer, forceManual, out hTag, out hUrl, out hSha, out hSize);
-                }
-                catch (Exception ex) { err = ex.Message; }
+                try { liveCatalogJson = GitHubClient.FetchLiveCatalogJson(_suiteRoot, !forceManual); } catch { }
+                try { releases = GitHubClient.FetchReleaseIndex(_suiteRoot, !forceManual); } catch { }
+                bool fullySynced = liveCatalogJson != null && releases != null;
+                if (releases == null) releases = GitHubClient.LoadCachedReleaseIndex(_suiteRoot);
                 try
                 {
                     BeginInvoke((Action)delegate
@@ -2903,30 +2819,22 @@ namespace NillyHub
                         if (!string.IsNullOrEmpty(liveCatalogJson))
                         {
                             SuiteCatalog.MergeCatalogJson(_apps, liveCatalogJson, _suiteRoot, ref _suiteSizeLabel);
-                            EnsureTilesForAllApps();
                         }
-                        if (err != null)
+                        foreach (SuiteApp app in _apps)
+                            if (!app.Busy) SuiteCatalog.RefreshLocalState(app, _suiteRoot);
+                        if (releases != null) ApplyPublicReleases(releases);
+                        EnsureTilesForAllApps();
+                        ApplyFilters();
+                        int upd = 0, available = 0;
+                        foreach (SuiteApp app in _apps)
                         {
-                            _lblStatus.Text = "Offline (" + err + ")";
-                            return;
+                            if (app.HasUpdate) upd++;
+                            if (!app.IsInstalled && app.FoundOnGitHub) available++;
                         }
-                        ApplyRepoListToApps(repos, true);
-                        if (hasHubUpd && !string.IsNullOrEmpty(hTag))
-                        {
-                            _hubUpdTag = hTag; _hubUpdUrl = hUrl; _hubUpdSha = hSha; _hubUpdSize = hSize;
-                            _btnHubUpd.Text = "⬆ NillyHub " + hTag;
-                            _btnHubUpd.Visible = true;
-                        }
-                        else
-                        {
-                            _btnHubUpd.Visible = false;
-                        }
-                        int upd = 0, gh = 0;
-                        for (int i = 0; i < _apps.Count; i++) { if (_apps[i].HasUpdate) upd++; if (_apps[i].FoundOnGitHub) gh++; }
-                        string suffix = src == "cached" ? " · ETag 304" : "";
-                        _lblStatus.Text = string.Format("github.com/{0} ({1} repos) · {2}{3}",
-                            GitHubClient.OWNER, gh, upd > 0 ? (upd + " ενημερώσεις διαθέσιμες") : "Όλα ενημερωμένα", suffix);
-                        FetchMissingIconsAsync();
+                        _lblStatus.Text = fullySynced
+                            ? string.Format("{0} για εγκατάσταση · {1} ενημερώσεις", available, upd)
+                            : "Δεν ολοκληρώθηκε ο συγχρονισμός · εμφανίζονται τα τελευταία διαθέσιμα στοιχεία.";
+                        if (releases != null && liveCatalogJson != null) FetchMissingIconsAsync();
                         Native.TrimWorkingSet();
                     });
                 }
@@ -2944,6 +2852,7 @@ namespace NillyHub
                 for (int i = 0; i < snapshot.Count; i++)
                 {
                     SuiteApp a = snapshot[i];
+                    if (!a.FoundOnGitHub) continue;
                     if (a.IsInstalled && !string.IsNullOrEmpty(a.LocalDir) && File.Exists(Path.Combine(a.LocalDir, a.IconFile)))
                         continue;
                     if (GitHubClient.EnsureRemoteIconCached(a, _suiteRoot))
@@ -2959,7 +2868,7 @@ namespace NillyHub
 
         private void RunHubSelfUpdate()
         {
-            if (_hubUpdating || string.IsNullOrEmpty(_hubUpdUrl) || string.IsNullOrEmpty(_hubUpdSha)) return;
+            if (_hubUpdating || string.IsNullOrEmpty(_hubUpdTag)) return;
             DialogResult dr = MessageBox.Show(this,
                 "Διαθέσιμη νέα έκδοση NillyHub (" + _hubUpdTag + ")!\r\nΘες αυτόματη επαληθευμένη (SHA-256) ενημέρωση & επανεκκίνηση;",
                 "Ενημέρωση NillyHub — Nilly graphics", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
@@ -2982,12 +2891,11 @@ namespace NillyHub
                     string pkg = Path.Combine(temp, "pkg");
                     Directory.CreateDirectory(pkg);
 
-                    // Always resolve fresh live release metadata right before downloading (zero stale size/hash mismatch!)
                     string freshTag;
                     GitHubClient.DownloadVerifiedRelease("nillyhub", zip, delegate(string m)
                     {
                         try { BeginInvoke((Action)delegate { _lblStatus.Text = "NillyHub: " + m; }); } catch { }
-                    }, out freshTag);
+                    }, Assembly.GetExecutingAssembly().GetName().Version.ToString(), out freshTag);
                     if (!string.IsNullOrEmpty(freshTag)) tag = freshTag;
                     SuiteCatalog.ExtractZipSmart(zip, pkg);
 
@@ -3059,28 +2967,18 @@ namespace NillyHub
             th.Start();
         }
 
-        private void ApplyRepoListToApps(List<GitHubRepoInfo> repos, bool updateUi)
+        private void ApplyPublicReleases(Dictionary<string, PublicRelease> releases)
         {
-            if (repos == null) return;
-            Dictionary<string, GitHubRepoInfo> map = new Dictionary<string, GitHubRepoInfo>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < repos.Count; i++) map[repos[i].Name] = repos[i];
-
-            for (int i = 0; i < _apps.Count; i++)
-            {
-                SuiteApp a = _apps[i];
-                GitHubRepoInfo ri;
-                if (map.TryGetValue(a.RepoName, out ri))
-                {
-                    a.FoundOnGitHub = true;
-                    a.DefaultBranch = ri.DefaultBranch;
-                    a.RemotePushedUtc = ri.PushedAtUtc;
-                    a.RemotePushedRaw = ri.PushedAtRaw;
-                    if (!string.IsNullOrEmpty(ri.Homepage)) a.RemoteHomepage = ri.Homepage;
-                }
-                SuiteCatalog.RefreshLocalState(a, _suiteRoot);
-            }
-
-            if (updateUi) ApplyFilters();
+            SuiteCatalog.ApplyReleaseIndex(_apps, releases);
+            if (_hubUpdating) return;
+            PublicRelease hub;
+            Version remote;
+            bool newer = releases.TryGetValue("nillyhub", out hub) &&
+                GitHubClient.TryParseTagVersion(hub.Tag, out remote) &&
+                remote > Assembly.GetExecutingAssembly().GetName().Version;
+            _hubUpdTag = newer ? hub.Tag : null;
+            _btnHubUpd.Text = newer ? "NillyHub " + _hubUpdTag : "Hub Update";
+            _btnHubUpd.Visible = newer;
         }
 
         private void OnInstallOrUpdateApp(SuiteApp app)
@@ -3369,8 +3267,8 @@ namespace NillyHub
                 sb.AppendLine("CRISP_PNG_ICONS=" + crispIcons);
 
                 int ghCount = 0;
-                try { ghCount = GitHubClient.FetchAllOwnerRepos().Count; } catch { }
-                sb.AppendLine("GITHUB_NILLYNP_REPOS=" + ghCount);
+                try { ghCount = GitHubClient.FetchReleaseIndex(root, true).Count; } catch { }
+                sb.AppendLine("PUBLIC_RELEASES=" + ghCount);
 
                 using (MainForm f = new MainForm(true))
                 {
@@ -3669,7 +3567,6 @@ namespace NillyHub
             FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             FlatAppearance.BorderSize = 0;
             Cursor = System.Windows.Forms.Cursors.Hand;
-            TabStop = false;
             UseMnemonic = false;
         }
 
@@ -3677,6 +3574,13 @@ namespace NillyHub
         protected override void OnMouseLeave(System.EventArgs e) { _hov = false; _down = false; Invalidate(); base.OnMouseLeave(e); }
         protected override void OnMouseDown(System.Windows.Forms.MouseEventArgs e) { if (e.Button == System.Windows.Forms.MouseButtons.Left) { _down = true; Invalidate(); } base.OnMouseDown(e); }
         protected override void OnMouseUp(System.Windows.Forms.MouseEventArgs e) { _down = false; Invalidate(); base.OnMouseUp(e); }
+        protected override void OnGotFocus(System.EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(System.EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == Keys.Enter) { PerformClick(); return true; }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
 
         protected override void OnPaint(System.Windows.Forms.PaintEventArgs e)
         {
@@ -3759,6 +3663,12 @@ namespace NillyHub
             {
                 using (System.Drawing.SolidBrush ab = new System.Drawing.SolidBrush(accent))
                     g.FillRectangle(ab, 6, Height - 3, System.Math.Max(8, Width - 12), 2.5f);
+            }
+            if (Focused && ShowFocusCues && Width > 8 && Height > 8)
+            {
+                using (System.Drawing.Drawing2D.GraphicsPath gp = AkDraw.RoundRect(2, 2, Width - 5, Height - 5, Radius))
+                using (System.Drawing.Pen p = new System.Drawing.Pen(Kind == AkKind.Primary ? fg : accent, 2f))
+                    g.DrawPath(p, gp);
             }
 
             string txt = Text ?? "";

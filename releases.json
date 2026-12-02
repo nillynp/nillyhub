@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "releases": {
+    "nillybatch-pro": {"tag":"v1.2.3","sha256":"e6e884612c32ac9861c346f03e3af6f80466473561916e5a91e55d179af95180","bytes":53509},
+    "nillycalc-pro": {"tag":"v1.2.3","sha256":"041f1d8e959c177f348be9836410c36b8af11564076b2f5844082a2dda5ac85b","bytes":54621},
+    "nillyclip-pro": {"tag":"v1.2.3","sha256":"11bd65def9c3bcc5da36c42d8f88cd8a83e81252cec809b46c503bd817d0ec09","bytes":63765},
+    "nillycode-pro": {"tag":"v1.1.4","sha256":"349b1425e1315b16794953669e55c9373e6f72aae16cfb0247eb9cece49ca829","bytes":64831},
+    "nillydisk-pro": {"tag":"v1.2.3","sha256":"d6e214272c2fb502ee3c742654996bbc1fb827a0723695bd7fc348f7456e3e98","bytes":59115},
+    "nillydoc-pro": {"tag":"v1.5.5","sha256":"16d5cda7527e717f57116d567f0515b97a78b06528d3341b496781c8d6e35948","bytes":705173},
+    "nillyfiles-pro": {"tag":"v1.2.4","sha256":"9b50f8e5c957baa2d17109a19dd234c0029c67bcfd34bd84e536bf266d742fbd","bytes":60455},
+    "nillyfont-pro": {"tag":"v1.2.2","sha256":"8fc8f95fc011a1bc696ca20619836d1ecc46086961fe13cabf77f62decf8290a","bytes":45014},
+    "nillyhub": {"tag":"v1.6.19","sha256":"2d39dfece70ce45fb0d1d400b8a80d1ff5c837fadcde0cd29874ff43b476c5b3","bytes":68924},
+    "nillymedia-lite": {"tag":"v1.0.5","sha256":"d4dcbc8ae74562554f05696e20bdd5b4b5f8b216d02a36f7f6e3ee7a1856ca83","bytes":40220},
+    "nillynet-pro": {"tag":"v1.3.4","sha256":"ad4ec89b609f835c1db455e2410064ba822959d30daaea5509da565bcd3c38b0","bytes":55834},
+    "nillynote-pro": {"tag":"v1.1.4","sha256":"d8a79a2ea7811361adb9a12c2df05bd199e85adcf723670c588c41c9447da181","bytes":54821},
+    "nilly-pc-manager-tools": {"tag":"v4.6.5","sha256":"1fd04233a9c6ab62207bbda9d2f047cf1d2379bddbdccb305c1a5dc10449ca17","bytes":174546},
+    "nillyquicksnap": {"tag":"v1.2.2","sha256":"081c7c992929b8ac74a9ad79608bd17b45cccf76002cb76f21138fe1aa75882a","bytes":46165},
+    "nillysearch-pro": {"tag":"v1.2.3","sha256":"f392f079a75e3dfe676aa2b96a69dd701f05bb7885532c2bdc6f7300461a2a8b","bytes":50723},
+    "nillyshell-ai-downloads": {"tag":"v1.0.0","sha256":"92a20a1c1b68579ee7553d6ae3e4d20f55ac7f75a11f8b2a72ae54f1a4f51ac9","bytes":91737},
+    "nillytask-pro": {"tag":"v1.3.4","sha256":"9af74dc9c7e89a9ddc28948f01b910e896202e35c7c57a88d03ab5bb240db826","bytes":52635},
+    "nillyuninstall-pro": {"tag":"v1.2.1","sha256":"4bb45dea0f5762ff0d99ce51ffe203273177a99c59d03ebbf7d98ff1cecd9ed6","bytes":56201},
+    "nillyview-pro": {"tag":"v1.3.3","sha256":"bac922db516fa7c19477ae3a514c1c5aeb8e905bdf25ac28d4f39422c4396797","bytes":86270},
+    "nillyzip-pro": {"tag":"v1.2.4","sha256":"43bf2be952432e1a7b4c2a706db173d88a6d11ad8cdafc36f15a5c662adebab5","bytes":57840}
+  }
+}
