@@ -532,6 +532,7 @@ namespace NillyHub
             {
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                 {
+                    if (resp.StatusCode == HttpStatusCode.NotModified) return null;
                     if (resp.StatusCode != HttpStatusCode.OK)
                         throw new IOException("Μη αναμενόμενη απόκριση καταλόγου.");
                     newEtag = resp.Headers["ETag"];
