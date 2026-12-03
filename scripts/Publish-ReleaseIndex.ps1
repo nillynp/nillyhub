@@ -19,6 +19,12 @@ function Get-ApiJson([string]$Endpoint) {
     return ($result -join "`n") | ConvertFrom-Json
 }
 
+function Get-ComparableReleaseVersion([string]$ReleaseTag) {
+    $number = $ReleaseTag.Substring(1)
+    if ($number.Split('.').Length -eq 2) { $number += '.0' }
+    return [version]$number
+}
+
 try {
     if (-not (Get-Command gh.exe -ErrorAction SilentlyContinue)) {
         $env:Path = (Join-Path $env:ProgramFiles 'GitHub CLI') + ';' + $env:Path
@@ -45,6 +51,15 @@ try {
         if ($Repo -cnotmatch '\A[a-z0-9-]{3,40}\z' -or $Repo -cnotin $allowed -or
             $Tag -cnotmatch '\Av[0-9]{1,6}(\.[0-9]{1,6}){1,2}\z' -or $Sha256 -cnotmatch '\A[0-9a-f]{64}\z') {
             throw 'Only registered packages with canonical metadata may be signed.'
+        }
+        $previous = $rows[$Repo]
+        if ($previous) {
+            $nextVersion = Get-ComparableReleaseVersion $Tag
+            $oldVersion = Get-ComparableReleaseVersion $previous.tag
+            if ($nextVersion -lt $oldVersion -or ($nextVersion -eq $oldVersion -and
+                ($Tag -cne $previous.tag -or $Sha256 -cne $previous.sha256 -or $Bytes -ne $previous.bytes))) {
+                throw 'Refusing to sign a downgrade or replace an already signed version. Use a new version tag.'
+            }
         }
         $rows[$Repo] = [ordered]@{ tag = $Tag; sha256 = $Sha256; bytes = $Bytes }
     }
