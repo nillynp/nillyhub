@@ -1,5 +1,6 @@
 $NillyReleaseKeyName = 'NillyHub.ReleaseCatalog.v1'
 $NillyReleaseModulus = 'vi4UoQ+xnW2A3Y0ccSes0iqlc34NRG+xlWQLUPSyeQz1SORMvFh1xe/fdGomP/UiYcXqQaqh7WbdvwKRSogkqHoumoTB/+QFOJHlY9RFbrgjGVe1tX+i9c0ERhLQceJn9tVpL7jqo4jkO3B3Awy1/hII24QC0KPeLI7GOzRx7T7rYJIh2sZRXDDdIYWbJXIugKCGCOmX0K7Zl+ALZLuMuxrwElpBcl2RpSdjIOnSWAOYeuLHN6Tyz34BlgDC+8dQ+6Buup3j2ac4Nn+cX8beKz5t2cwWINo53NtklFO8NBI2m8QiYAjfPoi9V5o8sN1tCtBiFy2oE5zyzNfr4CjoOPugcL38OmlEn2tILg06VSghuZ8iNAU6juSsuX/d+XITYnDIChIiHAYcDrrsmm28gS9zfv7NHbG2IBpK2RWzJAdOWDoUeIDWS9/kJkxWdHvVdsOu3ObIXMiG745VjK4BB5VHWOQi3oDxFah8LX0x060ajopxwNRuyBxY5mbnuzgx'
+$NillyRecoveryReleaseModulus = '51lkKN408gAnkTJnawRGOulEuaJxpDkl+g6IHY3ALRQpWOFg99Gow9rJoWq4GgncDpZtAE157nzrrOb269AxIp+IAUqrhEQkko01vglN1xBrwICWTIbySxvn557831zXCv9B7BZ2j1NmiwtII/tyKJK3wjQsMFx+ckWLzhRlB1vDHmY0aCRKti/5ciXItBzs9Yn2HEi/8XSL8YIWsCQu7OJEvhgUnDHzC8tmp/NZ3mqFlG75zVrIkEWaNw7I66/ySuhaJPRySPu+a+QIWiTOHU/PupwqbfSGVvrpYoCO1AYEWxbfyy+68QZ09ZJ+JDtxqqdTZiqoT7gOwMOkTX6zMB0hc92G7gwnmhwWKpP9aSwnVbfY8+4D2YhWa1uXiTdD5Cmv8SWqxExO/udrG3sjBdMx+etIPMTe7+cmf9C8oj0gdA3kenwMC5IRQlVWFvAR5V2noGoumvCuOqgxUv9KUpr4NTOt5xUK8gd+j8Wnxef16OgXD/D2gKrFQk6VR3CD'
 
 function Open-NillyReleaseSigner {
     $provider = [Security.Cryptography.CngProvider]::MicrosoftSoftwareKeyStorageProvider
@@ -54,6 +55,12 @@ function Read-NillySignedRows([string]$Json) {
         $data.signature -cnotmatch '\A[A-Za-z0-9+/]{512}\z') {
         throw 'The existing catalog is not a signed NillyHub catalog.'
     }
+    $keyField = $data.PSObject.Properties | Where-Object { $_.Name -ceq 'keyId' }
+    if ($null -eq $keyField) { $modulus = $NillyReleaseModulus }
+    elseif ($keyField.Value -isnot [string]) { throw 'Unknown catalog signing key.' }
+    elseif ($keyField.Value -ceq 'primary-v1') { $modulus = $NillyReleaseModulus }
+    elseif ($keyField.Value -ceq 'recovery-v1') { $modulus = $NillyRecoveryReleaseModulus }
+    else { throw 'Unknown catalog signing key.' }
     $packages = [ordered]@{}
     foreach ($entry in $data.releases.PSObject.Properties) {
         $row = $entry.Value
@@ -67,7 +74,7 @@ function Read-NillySignedRows([string]$Json) {
     $rsa = [Security.Cryptography.RSA]::Create()
     try {
         $public = [Security.Cryptography.RSAParameters]::new()
-        $public.Modulus = [Convert]::FromBase64String($NillyReleaseModulus)
+        $public.Modulus = [Convert]::FromBase64String($modulus)
         $public.Exponent = [Convert]::FromBase64String('AQAB')
         $rsa.ImportParameters($public)
         if (-not $rsa.VerifyData((Get-NillyReleasePayload $data.catalogSha256 $packages), [Convert]::FromBase64String($data.signature),
