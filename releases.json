@@ -16,7 +16,7 @@
     "nilly-pc-manager-tools": {"tag":"v4.6.5","sha256":"1fd04233a9c6ab62207bbda9d2f047cf1d2379bddbdccb305c1a5dc10449ca17","bytes":174546},
     "nillyquicksnap": {"tag":"v1.2.2","sha256":"081c7c992929b8ac74a9ad79608bd17b45cccf76002cb76f21138fe1aa75882a","bytes":46165},
     "nillysearch-pro": {"tag":"v1.2.3","sha256":"f392f079a75e3dfe676aa2b96a69dd701f05bb7885532c2bdc6f7300461a2a8b","bytes":50723},
-    "nillyshell-ai-downloads": {"tag":"v1.0.0","sha256":"92a20a1c1b68579ee7553d6ae3e4d20f55ac7f75a11f8b2a72ae54f1a4f51ac9","bytes":91737},
+    "nillyshell-ai-downloads": {"tag":"v1.0.1","sha256":"4d3327ea506b98264e54e336ea89805768e7639092044e4a6a6393c189f289d3","bytes":92263},
     "nillytask-pro": {"tag":"v1.3.4","sha256":"9af74dc9c7e89a9ddc28948f01b910e896202e35c7c57a88d03ab5bb240db826","bytes":52635},
     "nillyuninstall-pro": {"tag":"v1.2.1","sha256":"4bb45dea0f5762ff0d99ce51ffe203273177a99c59d03ebbf7d98ff1cecd9ed6","bytes":56201},
     "nillyview-pro": {"tag":"v1.3.3","sha256":"bac922db516fa7c19477ae3a514c1c5aeb8e905bdf25ac28d4f39422c4396797","bytes":86270},
