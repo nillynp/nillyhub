@@ -1,6 +1,9 @@
 {
   "schema": 1,
+  "catalogSha256": "9fb94de3e5d2a16f82ebffe62efbe62e6b838adc21c181daad878e5444e791e5",
+  "signature": "F/hrhskOhfWUV47QoXrqQ3b5vIcj3jgvu/EVWtTFarwR7r393mo+fePtQpAU95OXU5v3dLo6CZ5W6X7PIOlYhZbrEMc4wJErE8QRHoGng5pElWW4fJjx223zKpfQnkV3+xewHmJP9OyaE2NsX59kaooVKzm59oHUctFo6hcKcaCx/AyCkmuL7dsxfL3+17cRS1jsS2oSvbAnm/Rl4wMuCeQePYa4GpDpYJPqdOQvsXw3n8x6OdO31zQxykKpvFY+Bx2WgePsbzHpuYfUWMUdHQG3CvwX+eqJNScfkrVIlFdhq0J6wfXAwU5fWyteP2u9QFgfijfKNknHXdlpqAg7vR6GyaB8kUE90wA5qepAl1m/tU3jXBgsfclYPVV8nacp2Yihiclud7hvGiUlmuT4B41A+hJm/MX9dBDxdwqMs0v1Trljcfa5+Itx/zAK099mwBpPyBsGQPvs3KYl/0muDArSY5U8R1Smrxv03o52IrQUi2zQEnZdCdxEbXrhyYp/",
   "releases": {
+    "nilly-pc-manager-tools": {"tag":"v4.6.5","sha256":"1fd04233a9c6ab62207bbda9d2f047cf1d2379bddbdccb305c1a5dc10449ca17","bytes":174546},
     "nillybatch-pro": {"tag":"v1.2.3","sha256":"e6e884612c32ac9861c346f03e3af6f80466473561916e5a91e55d179af95180","bytes":53509},
     "nillycalc-pro": {"tag":"v1.2.3","sha256":"041f1d8e959c177f348be9836410c36b8af11564076b2f5844082a2dda5ac85b","bytes":54621},
     "nillyclip-pro": {"tag":"v1.2.3","sha256":"11bd65def9c3bcc5da36c42d8f88cd8a83e81252cec809b46c503bd817d0ec09","bytes":63765},
@@ -13,7 +16,6 @@
     "nillymedia-lite": {"tag":"v1.0.5","sha256":"d4dcbc8ae74562554f05696e20bdd5b4b5f8b216d02a36f7f6e3ee7a1856ca83","bytes":40220},
     "nillynet-pro": {"tag":"v1.3.4","sha256":"ad4ec89b609f835c1db455e2410064ba822959d30daaea5509da565bcd3c38b0","bytes":55834},
     "nillynote-pro": {"tag":"v1.1.4","sha256":"d8a79a2ea7811361adb9a12c2df05bd199e85adcf723670c588c41c9447da181","bytes":54821},
-    "nilly-pc-manager-tools": {"tag":"v4.6.5","sha256":"1fd04233a9c6ab62207bbda9d2f047cf1d2379bddbdccb305c1a5dc10449ca17","bytes":174546},
     "nillyquicksnap": {"tag":"v1.2.2","sha256":"081c7c992929b8ac74a9ad79608bd17b45cccf76002cb76f21138fe1aa75882a","bytes":46165},
     "nillysearch-pro": {"tag":"v1.2.3","sha256":"f392f079a75e3dfe676aa2b96a69dd701f05bb7885532c2bdc6f7300461a2a8b","bytes":50723},
     "nillyshell-ai-downloads": {"tag":"v1.0.1","sha256":"4d3327ea506b98264e54e336ea89805768e7639092044e4a6a6393c189f289d3","bytes":92263},

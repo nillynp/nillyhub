@@ -8,6 +8,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Portable-Package.ps1')
+. (Join-Path $PSScriptRoot 'Release-Signing.ps1')
 $owner = 'nillynp'
 $target = "$owner/$Repo"
 
@@ -33,7 +34,12 @@ if ($source.visibility -cne 'public' -or $source.full_name -cne $target) {
     throw 'Only public Nilly download repositories may be published.'
 }
 $catalogFile = Get-ApiJson "repos/$owner/nillyhub/contents/catalog.json?ref=main"
-$catalog = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($catalogFile.content)) | ConvertFrom-Json
+$remoteCatalog = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($catalogFile.content)).TrimStart([char]0xFEFF)
+$localCatalog = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'catalog.json'), [Text.Encoding]::UTF8)
+if ((Get-NillyCatalogHash $remoteCatalog) -cne (Get-NillyCatalogHash $localCatalog)) {
+    throw 'Review catalog.json in your trusted checkout and make sure it matches GitHub before signing.'
+}
+$catalog = $localCatalog | ConvertFrom-Json
 $registered = if ($Repo -ceq 'nillyhub') {
     @([pscustomobject]@{ name = 'NillyHub'; prefix = 'NillyHub'; launch = 'NillyHub.exe' })
 } else {
@@ -50,6 +56,11 @@ if ($file.PSIsContainer -or $file.Name -cne $name -or $file.Length -le 0 -or $fi
     throw "Expected a non-empty $name of at most 32 MB."
 }
 Assert-NillyPortablePackage -Path $file.FullName -Repo $Repo -Launcher $registered[0].launch
+if (-not $CheckOnly) {
+    # Check before publishing any immutable asset; the catalog must be signable.
+    $signer = Open-NillyReleaseSigner
+    $signer.Dispose()
+}
 $digest = 'sha256:' + (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
 $release = Get-ApiJson "repos/$target/releases/tags/$Tag" -AllowMissing
 if (-not $release) {
@@ -82,4 +93,4 @@ if ($CheckOnly) {
     Write-Host "Verified existing release $target $Tag ($digest)."
     return
 }
-& (Join-Path $PSScriptRoot 'Publish-ReleaseIndex.ps1')
+& (Join-Path $PSScriptRoot 'Publish-ReleaseIndex.ps1') -Repo $Repo -Tag $Tag -Sha256 ($digest.Substring(7)) -Bytes $file.Length

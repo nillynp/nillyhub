@@ -31,8 +31,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("NillyHub")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Nilly graphics (Sotiris Christos) — https://nillygraphics.com/")]
 [assembly: AssemblyTrademark("Nilly graphics / Nillygraphics — Sotiris Christos")]
-[assembly: AssemblyVersion("1.6.21.0")]
-[assembly: AssemblyFileVersion("1.6.21.0")]
+[assembly: AssemblyVersion("1.6.22.0")]
+[assembly: AssemblyFileVersion("1.6.22.0")]
 
 namespace NillyHub
 {
@@ -505,9 +505,16 @@ namespace NillyHub
         public long Bytes;
     }
 
+    internal sealed class SignedReleaseIndex
+    {
+        public Dictionary<string, PublicRelease> Releases;
+        public string CatalogHash;
+    }
+
     internal static class GitHubClient
     {
         public const string OWNER = "nillynp";
+        private const string ReleaseKeyModulus = "vi4UoQ+xnW2A3Y0ccSes0iqlc34NRG+xlWQLUPSyeQz1SORMvFh1xe/fdGomP/UiYcXqQaqh7WbdvwKRSogkqHoumoTB/+QFOJHlY9RFbrgjGVe1tX+i9c0ERhLQceJn9tVpL7jqo4jkO3B3Awy1/hII24QC0KPeLI7GOzRx7T7rYJIh2sZRXDDdIYWbJXIugKCGCOmX0K7Zl+ALZLuMuxrwElpBcl2RpSdjIOnSWAOYeuLHN6Tyz34BlgDC+8dQ+6Buup3j2ac4Nn+cX8beKz5t2cwWINo53NtklFO8NBI2m8QiYAjfPoi9V5o8sN1tCtBiFy2oE5zyzNfr4CjoOPugcL38OmlEn2tILg06VSghuZ8iNAU6juSsuX/d+XITYnDIChIiHAYcDrrsmm28gS9zfv7NHbG2IBpK2RWzJAdOWDoUeIDWS9/kJkxWdHvVdsOu3ObIXMiG745VjK4BB5VHWOQi3oDxFah8LX0x060ajopxwNRuyBxY5mbnuzgx";
 
         private static readonly object ReleaseIndexLock = new object();
 
@@ -602,10 +609,12 @@ namespace NillyHub
             lock (PrefixLock) { PackagePrefixes[repoName] = packagePrefix; }
         }
 
-        public static string FetchLiveCatalogJson(string suiteRoot, bool allowConditional)
+        public static string FetchLiveCatalogJson(string suiteRoot, bool allowConditional, SignedReleaseIndex verifiedIndex)
         {
             return FetchPublicJson(suiteRoot, "catalog", allowConditional, delegate(string json)
             {
+                if (!CatalogHashMatches(json, verifiedIndex.CatalogHash))
+                    throw new InvalidDataException("Ο κατάλογος εφαρμογών δεν αντιστοιχεί στην υπογεγραμμένη έκδοση.");
                 Dictionary<string, object> root = MiniJson.Parse(json) as Dictionary<string, object>;
                 object apps;
                 if (root == null || !root.TryGetValue("apps", out apps) || !(apps is List<object>))
@@ -653,23 +662,28 @@ namespace NillyHub
             return File.ReadAllText(path, Encoding.UTF8);
         }
 
-        public static Dictionary<string, PublicRelease> FetchReleaseIndex(string suiteRoot, bool allowConditional)
+        public static SignedReleaseIndex FetchReleaseIndex(string suiteRoot, bool allowConditional)
         {
             lock (ReleaseIndexLock)
             {
-                Dictionary<string, PublicRelease> releases = null;
-                FetchPublicJson(suiteRoot, "releases", allowConditional, delegate(string json) { releases = ParseReleaseIndex(json); });
+                SignedReleaseIndex releases = null;
+                FetchPublicJson(suiteRoot, "releases", allowConditional, delegate(string json) { releases = ReadSignedReleaseIndex(json); });
                 return releases;
             }
         }
 
-        public static Dictionary<string, PublicRelease> LoadCachedReleaseIndex(string suiteRoot)
+        public static SignedReleaseIndex LoadCachedReleaseIndex(string suiteRoot)
         {
-            try { return ParseReleaseIndex(ReadSmallJsonFile(Path.Combine(suiteRoot, ".nillyhub_releases.json"))); }
+            try { return ReadSignedReleaseIndex(ReadSmallJsonFile(Path.Combine(suiteRoot, ".nillyhub_releases.json"))); }
             catch { return null; }
         }
 
         public static Dictionary<string, PublicRelease> ParseReleaseIndex(string json)
+        {
+            return ReadSignedReleaseIndex(json).Releases;
+        }
+
+        private static SignedReleaseIndex ReadSignedReleaseIndex(string json)
         {
             Dictionary<string, object> root = string.IsNullOrEmpty(json) || json.Length > 256 * 1024
                 ? null : MiniJson.Parse(json) as Dictionary<string, object>;
@@ -695,7 +709,53 @@ namespace NillyHub
                 result.Add(item.Key, new PublicRelease { Tag = tag, Sha256 = hash, Bytes = (long)size });
             }
             if (!result.ContainsKey("nillyhub")) throw new InvalidDataException("Λείπει η έκδοση NillyHub.");
-            return result;
+            string catalogHash = GetStr(root, "catalogSha256");
+            string sig = GetStr(root, "signature");
+            if (catalogHash == null || !Regex.IsMatch(catalogHash, @"\A[0-9a-f]{64}\z") ||
+                sig == null || sig.Length != 512 || !VerifyReleaseSignature(result, catalogHash, sig))
+                throw new InvalidDataException("Η ψηφιακή υπογραφή του καταλόγου εκδόσεων δεν είναι έγκυρη.");
+            return new SignedReleaseIndex { Releases = result, CatalogHash = catalogHash };
+        }
+
+        private static bool VerifyReleaseSignature(Dictionary<string, PublicRelease> releases, string catalogHash, string signature)
+        {
+            byte[] sig;
+            try { sig = Convert.FromBase64String(signature); }
+            catch (FormatException) { return false; }
+            if (sig.Length != 384) return false;
+            string[] names = new string[releases.Count];
+            releases.Keys.CopyTo(names, 0);
+            Array.Sort(names, StringComparer.Ordinal);
+            StringBuilder data = new StringBuilder("NillyHub catalog v1\n");
+            data.Append(catalogHash).Append('\n');
+            foreach (string repo in names)
+            {
+                PublicRelease row = releases[repo];
+                data.Append(repo).Append('\t').Append(row.Tag).Append('\t').Append(row.Sha256).Append('\t')
+                    .Append(row.Bytes.ToString(CultureInfo.InvariantCulture)).Append('\n');
+            }
+            try
+            {
+                using (RSACryptoServiceProvider rsa = new RSACryptoServiceProvider(new CspParameters(24)))
+                {
+                    rsa.PersistKeyInCsp = false;
+                    rsa.ImportParameters(new RSAParameters {
+                        Modulus = Convert.FromBase64String(ReleaseKeyModulus), Exponent = new byte[] { 1, 0, 1 }
+                    });
+                    return rsa.VerifyData(Encoding.ASCII.GetBytes(data.ToString()), CryptoConfig.MapNameToOID("SHA256"), sig);
+                }
+            }
+            catch (CryptographicException) { return false; }
+        }
+
+        public static bool CatalogHashMatches(string text, string expected)
+        {
+            if (string.IsNullOrEmpty(text) || text.Length > 256 * 1024) return false;
+            using (SHA256 sha = SHA256.Create())
+            {
+                string hash = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n")))).Replace("-", "");
+                return hash.Equals(expected, StringComparison.OrdinalIgnoreCase);
+            }
         }
 
         public static string GetCachedIconPath(string suiteRoot, string repoName)
@@ -742,12 +802,16 @@ namespace NillyHub
             catch { return false; }
         }
 
-        public static string LoadCachedCatalogJson(string suiteRoot)
+        public static string LoadCachedCatalogJson(string suiteRoot, SignedReleaseIndex verifiedIndex)
         {
             try
             {
                 string cacheFile = Path.Combine(suiteRoot, ".nillyhub_catalog.json");
-                if (File.Exists(cacheFile)) return ReadSmallJsonFile(cacheFile);
+                if (File.Exists(cacheFile))
+                {
+                    string json = ReadSmallJsonFile(cacheFile);
+                    if (CatalogHashMatches(json, verifiedIndex.CatalogHash)) return json;
+                }
             }
             catch { }
             return null;
@@ -845,7 +909,7 @@ namespace NillyHub
         public static void DownloadVerifiedRelease(string repoName, string destination, Action<string> onProgress, string localTag, out string tag)
         {
             PublicRelease release;
-            if (!FetchReleaseIndex(SuiteCatalog.DetectSuiteRoot(), true).TryGetValue(repoName, out release))
+            if (!FetchReleaseIndex(SuiteCatalog.DetectSuiteRoot(), true).Releases.TryGetValue(repoName, out release))
                 throw new FileNotFoundException("Δεν υπάρχει δημόσιο, επαληθεύσιμο ZIP για αυτή την εφαρμογή.");
             tag = release.Tag;
             Version local, remote;
@@ -2504,11 +2568,14 @@ namespace NillyHub
                 }
             }
             catch { }
-            string catJson = GitHubClient.LoadCachedCatalogJson(_suiteRoot);
-            if (!string.IsNullOrEmpty(catJson))
-                SuiteCatalog.MergeCatalogJson(_apps, catJson, _suiteRoot, ref _suiteSizeLabel);
-            Dictionary<string, PublicRelease> cached = GitHubClient.LoadCachedReleaseIndex(_suiteRoot);
-            if (cached != null) ApplyPublicReleases(cached);
+            SignedReleaseIndex cached = GitHubClient.LoadCachedReleaseIndex(_suiteRoot);
+            if (cached != null)
+            {
+                string catJson = GitHubClient.LoadCachedCatalogJson(_suiteRoot, cached);
+                if (!string.IsNullOrEmpty(catJson))
+                    SuiteCatalog.MergeCatalogJson(_apps, catJson, _suiteRoot, ref _suiteSizeLabel);
+                ApplyPublicReleases(cached.Releases);
+            }
         }
 
         private static AkButton MkPill(string txt, int w, AkKind kind, AkIcon icon, EventHandler onClick)
@@ -2791,12 +2858,17 @@ namespace NillyHub
 
             Thread th = new Thread(delegate()
             {
-                Dictionary<string, PublicRelease> releases = null;
+                SignedReleaseIndex verifiedIndex = null;
                 string liveCatalogJson = null;
-                try { liveCatalogJson = GitHubClient.FetchLiveCatalogJson(_suiteRoot, !forceManual); } catch { }
-                try { releases = GitHubClient.FetchReleaseIndex(_suiteRoot, !forceManual); } catch { }
-                bool fullySynced = liveCatalogJson != null && releases != null;
-                if (releases == null) releases = GitHubClient.LoadCachedReleaseIndex(_suiteRoot);
+                try
+                {
+                    verifiedIndex = GitHubClient.FetchReleaseIndex(_suiteRoot, !forceManual);
+                    liveCatalogJson = GitHubClient.FetchLiveCatalogJson(_suiteRoot, !forceManual, verifiedIndex);
+                }
+                catch { }
+                bool fullySynced = liveCatalogJson != null && verifiedIndex != null;
+                if (verifiedIndex == null) verifiedIndex = GitHubClient.LoadCachedReleaseIndex(_suiteRoot);
+                Dictionary<string, PublicRelease> releases = verifiedIndex == null ? null : verifiedIndex.Releases;
                 try
                 {
                     BeginInvoke((Action)delegate
@@ -3254,7 +3326,7 @@ namespace NillyHub
                 sb.AppendLine("CRISP_PNG_ICONS=" + crispIcons);
 
                 int ghCount = 0;
-                try { ghCount = GitHubClient.FetchReleaseIndex(root, true).Count; } catch { }
+                try { ghCount = GitHubClient.FetchReleaseIndex(root, true).Releases.Count; } catch { }
                 sb.AppendLine("PUBLIC_RELEASES=" + ghCount);
 
                 using (MainForm f = new MainForm(true))

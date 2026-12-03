@@ -1,10 +1,13 @@
-param([string]$RepositoryRoot = (Split-Path -Parent $PSScriptRoot))
+param([string]$RepositoryRoot = (Split-Path -Parent $PSScriptRoot), [switch]$Bootstrap)
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'Release-Signing.ps1')
+if (-not $Bootstrap) { throw 'Use Publish-SuiteRelease.ps1 for routine releases. -Bootstrap signs a separately reviewed full inventory.' }
 $owner = 'nillynp'
 $catalogPath = Join-Path $RepositoryRoot 'catalog.json'
 $indexPath = Join-Path $RepositoryRoot 'releases.json'
-$catalog = Get-Content -LiteralPath $catalogPath -Raw -Encoding UTF8 | ConvertFrom-Json
+$catalogText = [IO.File]::ReadAllText($catalogPath, [Text.Encoding]::UTF8)
+$catalog = $catalogText | ConvertFrom-Json
 $packages = @(@{ repo = 'nillyhub'; prefix = 'NillyHub' }) + @($catalog.apps)
 $published = [ordered]@{}
 $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -60,9 +63,6 @@ foreach ($package in ($packages | Sort-Object { $_.repo })) {
 }
 
 if (-not $published.Contains('nillyhub')) { throw 'Refusing to publish an index without a verified Hub release.' }
-$lines = foreach ($repo in $published.Keys) {
-    '    "' + $repo + '": ' + ($published[$repo] | ConvertTo-Json -Compress)
-}
-$json = "{`n  `"schema`": 1,`n  `"releases`": {`n" + ($lines -join ",`n") + "`n  }`n}`n"
+$json = New-NillySignedIndex $catalogText $published
 [IO.File]::WriteAllText($indexPath, $json, [Text.UTF8Encoding]::new($false))
 Write-Host "Indexed $($published.Count) public stable releases."

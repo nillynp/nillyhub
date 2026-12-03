@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "hubVersion": "v1.6.21",
+  "hubVersion": "v1.6.22",
   "suiteSizeLabel": "1,69 MB",
   "apps": [
     {
@@ -411,7 +411,7 @@
       "icon": "NillyShellAI.ico",
       "repo": "nillyshell-ai-downloads",
       "prefix": "NillyShell-AI",
-      "latestVersion": "v1.0.0",
+      "latestVersion": "v1.0.1",
       "site": "https://github.com/nillynp/nillyshell-ai-downloads/releases/latest",
       "accent": "#FC961F"
     }

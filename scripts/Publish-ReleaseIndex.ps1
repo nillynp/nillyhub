@@ -1,6 +1,14 @@
-param([switch]$CheckOnly)
+[CmdletBinding(DefaultParameterSetName = 'Catalog')]
+param(
+    [Parameter(Mandatory = $true, ParameterSetName = 'Package')][ValidatePattern('\A[a-z0-9-]{3,40}\z')][string]$Repo,
+    [Parameter(Mandatory = $true, ParameterSetName = 'Package')][ValidatePattern('\Av[0-9]{1,6}(\.[0-9]{1,6}){1,2}\z')][string]$Tag,
+    [Parameter(Mandatory = $true, ParameterSetName = 'Package')][ValidatePattern('\A[0-9a-f]{64}\z')][string]$Sha256,
+    [Parameter(Mandatory = $true, ParameterSetName = 'Package')][ValidateRange(1,33554432)][long]$Bytes,
+    [switch]$CheckOnly
+)
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'Release-Signing.ps1')
 $repository = 'nillynp/nillyhub'
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('nillyhub-index-' + [Guid]::NewGuid().ToString('N'))
 
@@ -22,10 +30,25 @@ try {
     $indexEndpoint = "repos/$repository/contents/releases.json"
     $catalog = Get-ApiJson $catalogEndpoint
     $current = Get-ApiJson "${indexEndpoint}?ref=main"
-    $null = New-Item -ItemType Directory -Path $scratch
-    [IO.File]::WriteAllBytes((Join-Path $scratch 'catalog.json'), [Convert]::FromBase64String($catalog.content))
-    & (Join-Path $PSScriptRoot 'Update-ReleaseIndex.ps1') -RepositoryRoot $scratch
-    $fresh = [IO.File]::ReadAllBytes((Join-Path $scratch 'releases.json'))
+    $remoteCatalog = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($catalog.content)).TrimStart([char]0xFEFF)
+    $localCatalog = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'catalog.json'), [Text.Encoding]::UTF8)
+    if ((Get-NillyCatalogHash $remoteCatalog) -cne (Get-NillyCatalogHash $localCatalog)) {
+        throw 'Review catalog.json in your trusted checkout and make sure it matches GitHub before signing.'
+    }
+    $prior = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($current.content))
+    $rows = Read-NillySignedRows $prior
+    $allowed = @('nillyhub') + @(($localCatalog | ConvertFrom-Json).apps | ForEach-Object { $_.repo })
+    foreach ($name in @($rows.Keys)) {
+        if ($name -cnotin $allowed) { $rows.Remove($name) }
+    }
+    if ($PSCmdlet.ParameterSetName -eq 'Package') {
+        if ($Repo -cnotmatch '\A[a-z0-9-]{3,40}\z' -or $Repo -cnotin $allowed -or
+            $Tag -cnotmatch '\Av[0-9]{1,6}(\.[0-9]{1,6}){1,2}\z' -or $Sha256 -cnotmatch '\A[0-9a-f]{64}\z') {
+            throw 'Only registered packages with canonical metadata may be signed.'
+        }
+        $rows[$Repo] = [ordered]@{ tag = $Tag; sha256 = $Sha256; bytes = $Bytes }
+    }
+    $fresh = [Text.Encoding]::UTF8.GetBytes((New-NillySignedIndex $localCatalog $rows))
     $proposed = [Convert]::ToBase64String($fresh)
     if ($proposed -ceq ($current.content -replace '\s', '')) {
         Write-Host 'The public release index is up to date.'
@@ -39,6 +62,7 @@ try {
         throw 'The catalog changed during this run. Run the publisher again.'
     }
 
+    $null = New-Item -ItemType Directory -Path $scratch
     $body = [ordered]@{
         message = 'Refresh public NillyHub release index'
         branch = 'main'

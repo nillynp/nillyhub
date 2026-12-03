@@ -8,6 +8,14 @@ $parse = $client.GetMethod('ParseReleaseIndex')
 $apply = $catalog.GetMethod('ApplyReleaseIndex')
 $json = Get-Content -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'releases.json') -Raw
 $index = $parse.Invoke($null, [object[]]@($json.PSObject.BaseObject))
+$root = Split-Path -Parent $PSScriptRoot
+$catalogText = [IO.File]::ReadAllText((Join-Path $root 'catalog.json'), [Text.Encoding]::UTF8)
+$signedHash = ($json | ConvertFrom-Json).catalogSha256
+$hashCheck = $client.GetMethod('CatalogHashMatches')
+if (-not $hashCheck.Invoke($null, [object[]]@($catalogText.PSObject.BaseObject, $signedHash.PSObject.BaseObject)) -or
+    $hashCheck.Invoke($null, [object[]]@(($catalogText + ' ').PSObject.BaseObject, $signedHash.PSObject.BaseObject))) {
+    throw 'The signature must bind the catalog text and reject unexpected modifications.'
+}
 $apps = $catalog.GetMethod('BuildBundledCatalog').Invoke($null, $null)
 $missing = @($apps | Where-Object { -not $index.ContainsKey($_.RepoName) })
 if ($missing.Count -ne 0) { throw "Catalog apps missing verified packages: $($missing.RepoName -join ', ')" }
@@ -40,7 +48,9 @@ $invalid = @(
     ($json -replace '"schema"\s*:\s*1', '"schema": 9'),
     ($json -replace '"[a-f0-9]{64}"', '"not-a-sha256"'),
     ($json -replace '"bytes"\s*:\s*\d+', '"bytes": 0'),
-    ($json -replace '"tag"\s*:\s*"v[0-9.]+"', '"tag": "v1.0.0-beta"')
+    ($json -replace '"tag"\s*:\s*"v[0-9.]+"', '"tag": "v1.0.0-beta"'),
+    ($json -replace '"tag"\s*:\s*"v[0-9.]+"', '"tag": "v999.0.0"'),
+    ($json -replace '"signature"\s*:\s*"[A-Za-z0-9+/]+",', '"signature": "",')
 )
 foreach ($fixture in $invalid) {
     $rejected = $false
