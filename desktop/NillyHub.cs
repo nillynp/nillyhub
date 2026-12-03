@@ -1606,34 +1606,39 @@ namespace NillyHub
         private string _cachedIconKey;
         private readonly Rectangle[] _btnRects = new Rectangle[5];
         private readonly ToolTip _tip;
+        private readonly float _uiScale;
         private int _lastTipZone = -99;
+        private const string InstallBadge = "ΕΓΚΑΤΑΣΤΑΣΗ";
 
         private static readonly Font FontTitle = new Font("Segoe UI", 9.6f, FontStyle.Bold);
         private static readonly Font FontSub = new Font("Segoe UI", 7.8f);
         private static readonly Font FontBadge = new Font("Segoe UI", 7f, FontStyle.Bold);
 
-        public SquareAppTile(SuiteApp app, ToolTip sharedTip)
+        public SquareAppTile(SuiteApp app, ToolTip sharedTip, float scale)
         {
             App = app;
             _tip = sharedTip;
-            Width = 172;
-            Height = 176;
-            Margin = new Padding(8);
+            _uiScale = scale;
+            Width = Px(172);
+            Height = Px(176);
+            Margin = new Padding(Px(8));
             TabStop = true;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
             AccessibleName = app.DisplayName;
             AccessibleRole = AccessibleRole.PushButton;
 
-            int btnSz = 24;
-            int gap = 6;
+            int btnSz = Px(24);
+            int gap = Px(6);
             int totalW = 5 * btnSz + 4 * gap;
             int bx = (Width - totalW) / 2;
-            int by = Height - 37;
+            int by = Height - Px(37);
             for (int i = 0; i < 5; i++)
                 _btnRects[i] = new Rectangle(bx + i * (btnSz + gap), by, btnSz, btnSz);
 
             EnsureIconLoaded();
         }
+
+        private int Px(int logical) { return (int)Math.Round(logical * _uiScale); }
 
         public void RefreshTile(bool dark)
         {
@@ -1667,9 +1672,9 @@ namespace NillyHub
 
             if (_iconBmp != null) { _iconBmp.Dispose(); _iconBmp = null; }
             if (!key.StartsWith("placeholder:"))
-                _iconBmp = IconLoader.LoadCrispIcon(icoPath, 56);
+                _iconBmp = IconLoader.LoadCrispIcon(icoPath, Px(56));
             if (_iconBmp == null)
-                _iconBmp = IconLoader.DrawPlaceholderIcon(App.Id, App.DisplayName, App.AccentColor, 56);
+                _iconBmp = IconLoader.DrawPlaceholderIcon(App.Id, App.DisplayName, App.AccentColor, Px(56));
             _cachedIconKey = key;
         }
 
@@ -1692,7 +1697,7 @@ namespace NillyHub
 
             g.Clear(outerBg);
 
-            using (GraphicsPath gp = IconLoader.RoundRectF(1f, 1f, Width - 3f, Height - 3f, 12f))
+            using (GraphicsPath gp = IconLoader.RoundRectF(1f, 1f, Width - 3f, Height - 3f, Px(12)))
             using (SolidBrush br = new SolidBrush(cardBg))
             using (Pen bp = new Pen(border, _tileHover ? 1.6f : 1f))
             {
@@ -1701,7 +1706,7 @@ namespace NillyHub
             }
             if (Focused && ShowFocusCues)
             {
-                using (GraphicsPath gp = IconLoader.RoundRectF(3f, 3f, Width - 7f, Height - 7f, 10f))
+                using (GraphicsPath gp = IconLoader.RoundRectF(3f, 3f, Width - 7f, Height - 7f, Px(10)))
                 using (Pen pen = new Pen(Color.FromArgb(252, 150, 31), 2f))
                     g.DrawPath(pen, gp);
             }
@@ -1717,24 +1722,25 @@ namespace NillyHub
             else if (App.IsInstalled)
             {
                 using (SolidBrush dot = new SolidBrush(Color.FromArgb(166, 226, 46)))
-                    g.FillEllipse(dot, Width - 19, 12, 7, 7);
+                    g.FillEllipse(dot, Width - Px(19), Px(12), Px(7), Px(7));
             }
             else if (App.FoundOnGitHub)
             {
-                DrawTinyPill(g, "ΕΓΚΑΤΑΣΤΑΣΗ", Color.FromArgb(22, 48, 60), Color.FromArgb(102, 217, 239));
+                DrawTinyPill(g, InstallBadge, Color.FromArgb(22, 48, 60), Color.FromArgb(102, 217, 239));
             }
 
             if (_iconBmp != null)
             {
                 g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.DrawImage(_iconBmp, (Width - 56) / 2, 18, 56, 56);
+                int iconSize = Px(56);
+                g.DrawImage(_iconBmp, (Width - iconSize) / 2, Px(25), iconSize, iconSize);
             }
 
-            Rectangle titleR = new Rectangle(8, 80, Width - 16, 20);
+            Rectangle titleR = new Rectangle(Px(8), Px(83), Width - Px(16), Px(20));
             TextRenderer.DrawText(g, App.DisplayName, FontTitle, titleR, fgTitle,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
 
-            Rectangle subR = new Rectangle(8, 100, Width - 16, 17);
+            Rectangle subR = new Rectangle(Px(8), Px(104), Width - Px(16), Px(17));
             string subTxt;
             Color subCol = fgMuted;
             if (App.IsInstalled && App.HasUpdate && !string.IsNullOrEmpty(App.LocalVersion) && !string.IsNullOrEmpty(App.RemoteVersion))
@@ -1753,50 +1759,54 @@ namespace NillyHub
                     : (App.FoundOnGitHub ? (App.ShortTag + " · GitHub") : App.ShortTag);
             }
             TextRenderer.DrawText(g, subTxt, FontSub, subR, subCol,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
 
             using (Pen dp = new Pen(divCol, 1f))
-                g.DrawLine(dp, 18, Height - 46, Width - 18, Height - 46);
+                g.DrawLine(dp, Px(18), Height - Px(46), Width - Px(18), Height - Px(46));
 
-            DrawMiniIconBtn(g, 0, App.IsInstalled ? "play" : "download",
+            DrawMiniIconBtn(g, 0, App.IsInstalled ? AkIcon.Play : AkIcon.Download,
                 !App.Busy && (App.IsInstalled || App.FoundOnGitHub),
                 App.IsInstalled ? Color.FromArgb(252, 150, 31) : Color.FromArgb(102, 217, 239));
 
-            DrawMiniIconBtn(g, 1, "sync",
+            DrawMiniIconBtn(g, 1, AkIcon.Refresh,
                 App.FoundOnGitHub && !App.Busy,
                 App.HasUpdate ? Color.FromArgb(252, 150, 31) : fgMuted);
 
-            DrawMiniIconBtn(g, 2, "folder",
+            DrawMiniIconBtn(g, 2, AkIcon.Folder,
                 App.IsInstalled && !App.Busy,
                 fgMuted);
 
-            DrawMiniIconBtn(g, 3, "link",
+            DrawMiniIconBtn(g, 3, AkIcon.External,
                 true,
                 fgMuted);
 
-            DrawMiniIconBtn(g, 4, "info",
+            DrawMiniIconBtn(g, 4, AkIcon.Info,
                 true,
                 Color.FromArgb(102, 217, 239));
         }
 
         private void DrawTinyPill(Graphics g, string text, Color bg, Color fg)
         {
-            Size sz = TextRenderer.MeasureText(text, FontBadge);
-            int pw = Math.Max(26, sz.Width + 6);
-            Rectangle r = new Rectangle(Width - pw - 10, 9, pw, 16);
-            using (GraphicsPath gp = IconLoader.RoundRectF(r.X, r.Y, r.Width, r.Height, 6f))
+            Rectangle r = BadgeBounds(text);
+            using (GraphicsPath gp = IconLoader.RoundRectF(r.X, r.Y, r.Width, r.Height, Px(6)))
             using (SolidBrush br = new SolidBrush(bg))
                 g.FillPath(br, gp);
             TextRenderer.DrawText(g, text, FontBadge, r, fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
 
-        private void DrawMiniIconBtn(Graphics g, int idx, string kind, bool enabled, Color baseStroke)
+        private Rectangle BadgeBounds(string text)
+        {
+            int width = Math.Max(Px(26), TextRenderer.MeasureText(text, FontBadge).Width + Px(6));
+            return new Rectangle(Width - width - Px(10), Px(8), width, Px(16));
+        }
+
+        private void DrawMiniIconBtn(Graphics g, int idx, AkIcon icon, bool enabled, Color baseStroke)
         {
             Rectangle r = _btnRects[idx];
             bool hov = enabled && (_hoverIconIdx == idx);
             if (hov)
             {
-                using (GraphicsPath gp = IconLoader.RoundRectF(r.X, r.Y, r.Width, r.Height, 6f))
+                using (GraphicsPath gp = IconLoader.RoundRectF(r.X, r.Y, r.Width, r.Height, Px(6)))
                 using (SolidBrush hb = new SolidBrush(_dark ? Color.FromArgb(52, 56, 66) : Color.FromArgb(228, 233, 240)))
                     g.FillPath(hb, gp);
             }
@@ -1808,48 +1818,7 @@ namespace NillyHub
             float cx = r.X + r.Width / 2f;
             float cy = r.Y + r.Height / 2f;
 
-            using (Pen p = new Pen(col, 1.6f))
-            using (SolidBrush br = new SolidBrush(col))
-            {
-                p.StartCap = LineCap.Round; p.EndCap = LineCap.Round; p.LineJoin = LineJoin.Round;
-                if (kind == "play")
-                {
-                    PointF[] tri = new PointF[] { new PointF(cx - 3.5f, cy - 5f), new PointF(cx + 5f, cy), new PointF(cx - 3.5f, cy + 5f) };
-                    g.FillPolygon(br, tri);
-                }
-                else if (kind == "download")
-                {
-                    g.DrawLine(p, cx, cy - 5f, cx, cy + 2.5f);
-                    g.DrawLine(p, cx - 3.5f, cy - 0.5f, cx, cy + 3f);
-                    g.DrawLine(p, cx + 3.5f, cy - 0.5f, cx, cy + 3f);
-                    g.DrawLine(p, cx - 4.5f, cy + 5.5f, cx + 4.5f, cy + 5.5f);
-                }
-                else if (kind == "sync")
-                {
-                    g.DrawArc(p, cx - 5f, cy - 5f, 10f, 10f, 35, 290);
-                    g.DrawLine(p, cx + 2.2f, cy - 5.2f, cx + 5.2f, cy - 2.2f);
-                    g.DrawLine(p, cx + 5.2f, cy - 5.2f, cx + 5.2f, cy - 2.2f);
-                }
-                else if (kind == "folder")
-                {
-                    g.DrawRectangle(p, cx - 5.5f, cy - 3.2f, 11f, 7.8f);
-                    g.DrawLine(p, cx - 5.5f, cy - 3.2f, cx - 4f, cy - 5.2f);
-                    g.DrawLine(p, cx - 4f, cy - 5.2f, cx - 0.5f, cy - 5.2f);
-                    g.DrawLine(p, cx - 0.5f, cy - 5.2f, cx + 0.8f, cy - 3.2f);
-                }
-                else if (kind == "link")
-                {
-                    g.DrawLine(p, cx - 4f, cy + 4f, cx + 4f, cy - 4f);
-                    g.DrawLine(p, cx - 0.5f, cy - 4f, cx + 4f, cy - 4f);
-                    g.DrawLine(p, cx + 4f, cy - 4f, cx + 4f, cy + 0.5f);
-                }
-                else if (kind == "info")
-                {
-                    g.DrawEllipse(p, cx - 5.5f, cy - 5.5f, 11f, 11f);
-                    g.FillEllipse(br, cx - 1.0f, cy - 3.6f, 2.0f, 2.0f);
-                    g.DrawLine(p, cx, cy - 0.6f, cx, cy + 3.2f);
-                }
-            }
+            AkDraw.DrawIcon(g, icon, cx, cy, Px(13), col);
         }
 
         private int HitTestBtn(Point pt)
@@ -1911,8 +1880,7 @@ namespace NillyHub
             else if (bi == 2) { if (App.IsInstalled && FolderClicked != null) FolderClicked(App); }
             else if (bi == 3) { if (SiteClicked != null) SiteClicked(App); }
             else if (bi == 4) { if (InfoClicked != null) InfoClicked(App); }
-            else if (bi == 0 || App.IsInstalled ||
-                     (e.Y >= 9 && e.Y < 25 && e.X >= Width - TextRenderer.MeasureText("ΕΓΚΑΤΑΣΤΑΣΗ", FontBadge).Width - 16 && e.X < Width - 10))
+            else if (bi == 0 || App.IsInstalled || (App.FoundOnGitHub && BadgeBounds(InstallBadge).Contains(e.Location)))
                 InvokePrimaryAction();
             base.OnMouseClick(e);
         }
@@ -1933,7 +1901,7 @@ namespace NillyHub
             }
             if (keyData == (Keys.Shift | Keys.F10) || keyData == Keys.Apps)
             {
-                ShowTileContextMenu(new Point(8, Height - 8));
+                ShowTileContextMenu(new Point(Px(8), Height - Px(8)));
                 return true;
             }
             return base.ProcessCmdKey(ref msg, keyData);
@@ -1944,7 +1912,7 @@ namespace NillyHub
 
         private void ShowTileContextMenu(Point loc)
         {
-            ContextMenuStrip cms = new ContextMenuStrip();
+            ContextMenuStrip cms = HubMenuColors.CreateMenu(_dark, FontSub);
             ToolStripMenuItem miRun = new ToolStripMenuItem(App.IsInstalled ? ("▶  Άνοιγμα " + App.DisplayName) : ("↓  Εγκατάσταση " + App.DisplayName + " (0€)"));
             miRun.Enabled = !App.Busy && (App.IsInstalled || App.FoundOnGitHub);
             miRun.Click += delegate { InvokePrimaryAction(); };
@@ -1976,7 +1944,7 @@ namespace NillyHub
                 miUn.Click += delegate { if (UninstallClicked != null) UninstallClicked(App); };
                 cms.Items.Add(miUn);
             }
-            cms.Closed += delegate { cms.Dispose(); };
+            cms.Closed += delegate { HubMenuColors.ReleaseAfterClose(cms, this, null); };
             cms.Show(this, loc);
         }
 
@@ -2217,6 +2185,7 @@ namespace NillyHub
         private readonly List<SuiteApp> _apps;
         private readonly List<SquareAppTile> _tiles = new List<SquareAppTile>();
         private readonly ToolTip _sharedTip = new ToolTip();
+        private readonly float _uiScale;
         private bool _dark = true;
         private string _filterMode = "all";
         private bool _checking = false;
@@ -2227,35 +2196,50 @@ namespace NillyHub
         private Panel _header;
         private Label _lblTitle, _lblCount;
         private TextBox _txtSearch;
-        private AkButton _btnFAll, _btnFInst, _btnFUpd, _btnCheck, _btnSuiteAll, _btnWinSwap, _btnTheme;
+        private AkButton _btnFAll, _btnFInst, _btnFUpd, _btnCheck, _btnSuiteAll, _btnWinSwap, _btnTheme, _btnMore;
+        private AkButton[] _filters, _actions, _compactActions;
+        private ContextMenuStrip _moreMenu;
+        private bool _arrangingHeader, _arrangingGrid;
 
         private DoubleBufferedFlowPanel _grid;
+        private Label _emptyGrid;
         private Panel _footer;
-        private Label _lblStatus, _lblCredit;
+        private Label _lblStatus, _lblCredit, _lblTerms;
+        private const string CreditText = "created by Nilly graphics (Sotiris Christos) · nillygraphics.com";
         private AkButton _btnHubUpd;
         private string _hubUpdTag;
         private System.Windows.Forms.Timer _syncTimer;
         private bool _hubUpdating = false;
         private string _suiteSizeLabel = "1,65 MB";
 
-        public MainForm(bool smokeMode)
+        public MainForm(bool smokeMode) : this(smokeMode, 0) { }
+
+        internal MainForm(bool smokeMode, int dpiOverride)
         {
+            if (dpiOverride > 0) _uiScale = dpiOverride / 96f;
+            else
+            {
+                using (Graphics display = Graphics.FromHwnd(IntPtr.Zero)) _uiScale = display.DpiX / 96f;
+            }
+            AutoScaleMode = AutoScaleMode.None; // Geometry is scaled below; WinForms point fonts already follow system DPI.
             _suiteRoot = SuiteCatalog.DetectSuiteRoot();
             _apps = SuiteCatalog.BuildDefaultCatalog();
             for (int i = 0; i < _apps.Count; i++) SuiteCatalog.RefreshLocalState(_apps[i], _suiteRoot);
 
             Text = "NillyHub — Nilly graphics";
-            int maxH = 760;
-            int initW = 1140;
+            int maxH = Px(760), initW = Px(1160);
+            int minW = Px(460), minH = Px(350);
             try
             {
                 Rectangle wa = Screen.PrimaryScreen.WorkingArea;
-                maxH = Math.Min(760, Math.Max(520, wa.Height - 48));
-                initW = Math.Min(1160, Math.Max(780, wa.Width - 60));
+                minW = Math.Min(minW, wa.Width);
+                minH = Math.Min(minH, wa.Height);
+                maxH = Math.Min(maxH, Math.Max(minH, wa.Height - Px(24)));
+                initW = Math.Min(initW, Math.Max(minW, wa.Width - Px(32)));
             }
             catch { }
             Size = new Size(initW, maxH);
-            MinimumSize = new Size(460, 420);
+            MinimumSize = new Size(minW, minH);
             StartPosition = FormStartPosition.CenterScreen;
             KeyPreview = true;
 
@@ -2266,7 +2250,7 @@ namespace NillyHub
                 else Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             }
             catch { }
-            _hubLogoBmp = IconLoader.LoadCrispIcon(icoPath, 32) ?? IconLoader.DrawPlaceholderIcon("hub", "NillyHub", Color.FromArgb(252, 150, 31), 32);
+            _hubLogoBmp = IconLoader.LoadCrispIcon(icoPath, Px(32)) ?? IconLoader.DrawPlaceholderIcon("hub", "NillyHub", Color.FromArgb(252, 150, 31), Px(32));
 
             BuildUi();
             LoadInstantCache();
@@ -2290,6 +2274,8 @@ namespace NillyHub
             }
         }
 
+        private int Px(int logical) { return (int)Math.Round(logical * _uiScale); }
+
         protected override void OnKeyDown(KeyEventArgs e)
         {
             if (e.Control && e.KeyCode == Keys.F)
@@ -2305,7 +2291,7 @@ namespace NillyHub
                 _txtSearch.Text = "";
                 _filterMode = "all";
                 StylePills();
-                ApplyFilters();
+                ApplyFilters(false);
                 e.Handled = true;
                 e.SuppressKeyPress = true;
                 return;
@@ -2318,21 +2304,21 @@ namespace NillyHub
             // Top Comparison Banner (docked at the very top: y = 0..28)
             _suiteBar = new Label
             {
-                Dock = DockStyle.Top, Height = 28, TextAlign = ContentAlignment.MiddleCenter,
-                Font = FontBanner, UseMnemonic = false,
+                Dock = DockStyle.Top, Height = Px(28), TextAlign = ContentAlignment.MiddleCenter,
+                Font = FontBanner, UseMnemonic = false, AutoEllipsis = true,
                 Text = _apps.Count + " δωρεάν προγράμματα · 99,98% ελαφρύτερα",
                 AccessibleName = "Σύγκριση σουίτας",
                 AccessibleDescription = "Δωρεάν εργαλεία Windows (99,98% ελαφρύτερα από ~6 GB αντίστοιχων εφαρμογών)."
             };
             _sharedTip.SetToolTip(_suiteBar, "~6 GB → " + _suiteSizeLabel + " · 0€ MIT");
 
-            // Responsive Header Bar (auto-adapts cleanly across 1-row, 2-row, or 3-row widths — NEVER clips NillyHub!)
-            _header = new Panel { Dock = DockStyle.Top, Height = 56 };
+            // Header groups reflow based on their measured width, with a native menu at compact widths.
+            _header = new Panel { Dock = DockStyle.Top, Height = Px(56) };
 
-            _leftBrand = new Panel { Location = new Point(14, 11), Size = new Size(190, 34) };
-            PictureBox picLogo = new PictureBox { Left = 0, Top = 1, Width = 32, Height = 32, Image = _hubLogoBmp, SizeMode = PictureBoxSizeMode.Zoom };
-            _lblTitle = new Label { Left = 40, Top = 0, Width = 148, Height = 20, Font = FontBrand, Text = "NillyHub", UseMnemonic = false };
-            _lblCount = new Label { Left = 41, Top = 20, Width = 148, Height = 14, Font = FontSub, Text = "Nilly graphics Suite", UseMnemonic = false };
+            _leftBrand = new Panel { Size = new Size(Px(190), Px(36)), AccessibleName = "NillyHub" };
+            PictureBox picLogo = new PictureBox { Left = 0, Top = Px(1), Width = Px(32), Height = Px(32), Image = _hubLogoBmp, SizeMode = PictureBoxSizeMode.Zoom };
+            _lblTitle = new Label { Left = Px(40), Width = Px(148), Height = Px(21), Font = FontBrand, Text = "NillyHub", UseMnemonic = false, AutoEllipsis = true };
+            _lblCount = new Label { Left = Px(40), Top = Px(21), Width = Px(148), Height = Px(15), Font = FontSub, Text = "Nilly graphics Suite", UseMnemonic = false, AutoEllipsis = true };
             _leftBrand.Controls.AddRange(new Control[] { picLogo, _lblTitle, _lblCount });
 
             _btnTheme = MkPill("", 34, AkKind.Secondary, AkIcon.Sun, delegate { _dark = !_dark; SaveSuiteDark(_dark); ApplyTheme(); });
@@ -2340,30 +2326,42 @@ namespace NillyHub
             _btnWinSwap = MkPill("Windows", 98, AkKind.Secondary, AkIcon.Swap, delegate { OpenWindowsSwitchWizard(); });
             _btnSuiteAll = MkPill("Σουίτα & Win Defaults", 178, AkKind.AccentOutline, AkIcon.Download, delegate { InstallOrUpdateFullSuite(); });
             _btnCheck = MkPill("Sync", 74, AkKind.Secondary, AkIcon.Refresh, delegate { CheckGitHubUpdatesAsync(true); });
+            _btnMore = MkPill("⋯", 38, AkKind.Secondary, AkIcon.None, delegate { ShowMoreMenu(); });
+            _btnMore.AccessibleName = "Περισσότερες ενέργειες";
+            _btnMore.PreviewKeyDown += delegate(object sender, PreviewKeyDownEventArgs e)
+            { if (e.KeyCode == Keys.Down) e.IsInputKey = true; };
+            _btnMore.KeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.KeyCode != Keys.Down) return;
+                e.SuppressKeyPress = true;
+                ShowMoreMenu();
+            };
 
-            _txtSearch = new TextBox { Width = 140, Height = 26, BorderStyle = BorderStyle.FixedSingle, Font = FontInput, AccessibleName = "Αναζήτηση εφαρμογών" };
+            _txtSearch = new TextBox { Width = Px(140), BorderStyle = BorderStyle.FixedSingle, Font = FontInput, AccessibleName = "Αναζήτηση εφαρμογών" };
             _txtSearch.TextChanged += delegate { ApplyFilters(false); };
 
             _btnFUpd = MkPill("Updates", 84, AkKind.Tab, AkIcon.None, delegate { _filterMode = "updates"; ApplyFilters(false); StylePills(); });
             _btnFInst = MkPill("Τοπικά", 90, AkKind.Tab, AkIcon.None, delegate { _filterMode = "installed"; ApplyFilters(false); StylePills(); });
             _btnFAll = MkPill("Όλα", 78, AkKind.Tab, AkIcon.None, delegate { _filterMode = "all"; ApplyFilters(false); StylePills(); });
-            AkButton[] filters = { _btnFAll, _btnFInst, _btnFUpd };
-            for (int i = 0; i < filters.Length; i++)
+            _filters = new[] { _btnFAll, _btnFInst, _btnFUpd };
+            _actions = new[] { _btnCheck, _btnSuiteAll, _btnWinSwap, _btnTheme };
+            _compactActions = new[] { _btnCheck, _btnMore, _btnTheme };
+            for (int i = 0; i < _filters.Length; i++)
             {
                 int current = i;
-                filters[i].PreviewKeyDown += delegate(object sender, PreviewKeyDownEventArgs e)
+                _filters[i].PreviewKeyDown += delegate(object sender, PreviewKeyDownEventArgs e)
                 {
                     if (e.KeyCode == Keys.Left || e.KeyCode == Keys.Right || e.KeyCode == Keys.Home || e.KeyCode == Keys.End)
                         e.IsInputKey = true;
                 };
-                filters[i].KeyDown += delegate(object sender, KeyEventArgs e)
+                _filters[i].KeyDown += delegate(object sender, KeyEventArgs e)
                 {
                     int next = e.KeyCode == Keys.Left ? (current + 2) % 3 :
                         e.KeyCode == Keys.Right ? (current + 1) % 3 :
                         e.KeyCode == Keys.Home ? 0 : e.KeyCode == Keys.End ? 2 : -1;
                     if (next < 0) return;
-                    filters[next].Focus();
-                    filters[next].PerformClick();
+                    _filters[next].Focus();
+                    _filters[next].PerformClick();
                     e.Handled = true;
                     e.SuppressKeyPress = true;
                 };
@@ -2373,41 +2371,46 @@ namespace NillyHub
             _sharedTip.SetToolTip(_btnSuiteAll, "Εγκαθιστά όλη τη NillyGraphics Suite & αντικαθιστά με ασφάλεια τα βαριά Windows Defaults (Zero Admin · SHA-256 · 100% αναστρέψιμο)");
             _sharedTip.SetToolTip(_btnWinSwap, "Επιλεκτική ασφαλής αντικατάσταση προεπιλογών Windows (κρατάει codecs · 100% αναστρέψιμο)");
             _sharedTip.SetToolTip(_btnTheme, "Dark / Light");
+            _sharedTip.SetToolTip(_btnMore, _btnMore.AccessibleName);
             _sharedTip.SetToolTip(_txtSearch, "Αναζήτηση (Ctrl+F)");
 
-            _header.Controls.AddRange(new Control[] { _leftBrand, _btnFAll, _btnFInst, _btnFUpd, _txtSearch, _btnCheck, _btnSuiteAll, _btnWinSwap, _btnTheme });
+            _header.Controls.AddRange(new Control[] { _leftBrand, _btnFAll, _btnFInst, _btnFUpd, _txtSearch, _btnCheck, _btnSuiteAll, _btnWinSwap, _btnMore, _btnTheme });
             _header.Paint += delegate(object s, PaintEventArgs pe)
             {
                 using (Pen p = new Pen(_dark ? Color.FromArgb(54, 57, 61) : Color.FromArgb(222, 226, 232)))
                     pe.Graphics.DrawLine(p, 0, _header.Height - 1, _header.Width, _header.Height - 1);
             };
-            _header.Resize += delegate { LayoutResponsiveHeader(); _header.Invalidate(); };
+            _header.ClientSizeChanged += delegate { LayoutResponsiveHeader(); _header.Invalidate(); };
+            foreach (AkButton button in new[] { _btnFAll, _btnFInst, _btnFUpd, _btnSuiteAll })
+                button.TextChanged += delegate { LayoutResponsiveHeader(); };
 
             // Minimal Footer (docked at bottom)
-            _footer = new Panel { Dock = DockStyle.Bottom, Height = 28, Padding = new Padding(14, 2, 14, 2) };
+            _footer = new Panel { Dock = DockStyle.Bottom, Height = Px(32) };
             _footer.Paint += delegate(object s, PaintEventArgs pe)
             {
                 using (Pen p = new Pen(_dark ? Color.FromArgb(54, 57, 61) : Color.FromArgb(222, 226, 232)))
                     pe.Graphics.DrawLine(p, 0, 0, _footer.Width, 0);
             };
-            _lblStatus = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Font = FontFooter, UseMnemonic = false, Text = "Έτοιμο" };
+            _lblStatus = new Label { TextAlign = ContentAlignment.MiddleLeft, Font = FontFooter, UseMnemonic = false, AutoEllipsis = true, Text = "Έτοιμο" };
             _btnHubUpd = new AkButton
             {
-                Dock = DockStyle.Right, Width = 148, Visible = false,
-                Kind = AkKind.Primary, Icon = AkIcon.Download,
+                Visible = false, Kind = AkKind.Primary, Icon = AkIcon.Download, Radius = Px(6), VisualScale = _uiScale,
                 Font = FontPill, Text = "Hub Update"
             };
             _btnHubUpd.Click += delegate { RunHubSelfUpdate(); };
             _sharedTip.SetToolTip(_btnHubUpd, "Αυτόματη SHA-256 ενημέρωση του NillyHub από GitHub");
-            _lblCredit = new Label { Dock = DockStyle.Right, Width = 365, TextAlign = ContentAlignment.MiddleRight, Font = FontFooter, Cursor = Cursors.Hand, UseMnemonic = false, Text = "created by Nilly graphics (Sotiris Christos) · nillygraphics.com" };
+            _lblCredit = new Label { TextAlign = ContentAlignment.MiddleRight, Font = FontFooter, Cursor = Cursors.Hand, UseMnemonic = false, Text = CreditText };
             _lblCredit.Click += delegate { try { Process.Start(new ProcessStartInfo("https://nillygraphics.com/") { UseShellExecute = true }); } catch { } };
-            Label lblTerms = new Label { Name = "lblTerms", Dock = DockStyle.Right, Width = 148, TextAlign = ContentAlignment.MiddleRight, Font = FontFooter, Cursor = Cursors.Hand, UseMnemonic = false, ForeColor = Color.FromArgb(142, 150, 165), Text = "Όροι & Άδεια (MIT)" };
-            lblTerms.Click += delegate { try { Process.Start(new ProcessStartInfo("https://nillygraphics.com/terms-and-conditions/el/#free-software") { UseShellExecute = true }); } catch { } };
-            _sharedTip.SetToolTip(lblTerms, "Όροι Χρήσης, Άδεια MIT (0€) & Πολιτική Απορρήτου — nillygraphics.com");
+            _lblTerms = new Label { Name = "lblTerms", TextAlign = ContentAlignment.MiddleRight, Font = FontFooter, Cursor = Cursors.Hand, UseMnemonic = false, ForeColor = Color.FromArgb(142, 150, 165), Text = "Όροι & Άδεια (MIT)" };
+            _lblTerms.Click += delegate { OpenTerms(); };
+            _sharedTip.SetToolTip(_lblTerms, "Όροι Χρήσης, Άδεια MIT (0€) & Πολιτική Απορρήτου — nillygraphics.com");
             _footer.Controls.Add(_lblStatus);
             _footer.Controls.Add(_btnHubUpd);
-            _footer.Controls.Add(lblTerms);
+            _footer.Controls.Add(_lblTerms);
             _footer.Controls.Add(_lblCredit);
+            _footer.ClientSizeChanged += delegate { LayoutResponsiveFooter(); };
+            _btnHubUpd.VisibleChanged += delegate { LayoutResponsiveFooter(); };
+            _btnHubUpd.TextChanged += delegate { LayoutResponsiveFooter(); };
 
             // Flicker-free Double-Buffered Square Grid (docked Fill — MUST be z-index 0 so NOTHING clips Row 1!)
             _grid = new DoubleBufferedFlowPanel
@@ -2415,10 +2418,10 @@ namespace NillyHub
                 Dock = DockStyle.Fill,
                 AutoScroll = true,
                 WrapContents = true,
-                Padding = new Padding(18, 14, 14, 14)
+                Padding = new Padding(Px(14))
             };
             _grid.HandleCreated += delegate { Native.SetDarkScrollbars(_grid, _dark); };
-            _grid.Resize += delegate { LayoutGridPadding(); };
+            _grid.ClientSizeChanged += delegate { LayoutGridPadding(); };
             _header.TabIndex = 0;
             _grid.TabIndex = 1;
             _footer.TabIndex = 2;
@@ -2429,98 +2432,216 @@ namespace NillyHub
             Controls.Add(_header);
             Controls.Add(_suiteBar);
 
-            Resize += delegate { LayoutResponsiveHeader(); LayoutGridPadding(); };
             LayoutResponsiveHeader();
+            LayoutResponsiveFooter();
             LayoutGridPadding();
         }
 
         private void LayoutResponsiveHeader()
         {
-            if (_header == null || _leftBrand == null) return;
-            int w = Math.Max(420, _header.ClientSize.Width);
-            int pad = 14, gap = 6;
-            _leftBrand.Location = new Point(pad, 10);
-
-            int actionsW = _btnCheck.Width + _btnSuiteAll.Width + _btnWinSwap.Width + _btnTheme.Width + gap * 3;
-            int filtersW = _btnFAll.Width + _btnFInst.Width + _btnFUpd.Width + gap * 2;
-            int minSingleW = pad + _leftBrand.Width + 14 + filtersW + gap + 120 + gap + actionsW + pad;
-
-            if (w >= minSingleW)
+            if (_arrangingHeader || _actions == null || _header.ClientSize.Width <= 0) return;
+            _arrangingHeader = true;
+            _header.SuspendLayout();
+            try
             {
-                // Wide 1-row sleek header (0 overlap guaranteed!)
-                if (_header.Height != 54) _header.Height = 54;
-                int y = 14;
-                int rx = w - pad;
-                rx -= _btnTheme.Width; _btnTheme.Location = new Point(rx, y); rx -= gap;
-                rx -= _btnWinSwap.Width; _btnWinSwap.Location = new Point(rx, y); rx -= gap;
-                rx -= _btnSuiteAll.Width; _btnSuiteAll.Location = new Point(rx, y); rx -= gap;
-                rx -= _btnCheck.Width; _btnCheck.Location = new Point(rx, y); rx -= (gap + 4);
+                int pad = Px(14), gap = Px(6), groupGap = Px(12), top = Px(9);
+                int content = Math.Max(1, _header.ClientSize.Width - pad * 2);
+                int right = pad + content;
+                _btnCheck.Width = PillWidth(_btnCheck, 74);
+                _btnSuiteAll.Width = PillWidth(_btnSuiteAll, 178);
+                _btnWinSwap.Width = PillWidth(_btnWinSwap, 98);
+                _btnFAll.Width = PillWidth(_btnFAll, 78);
+                _btnFInst.Width = PillWidth(_btnFInst, 90);
+                _btnFUpd.Width = PillWidth(_btnFUpd, 84);
 
-                int lx = _leftBrand.Right + 12;
-                _btnFAll.Location = new Point(lx, y); lx += _btnFAll.Width + gap;
-                _btnFInst.Location = new Point(lx, y); lx += _btnFInst.Width + gap;
-                _btnFUpd.Location = new Point(lx, y); lx += _btnFUpd.Width + gap;
+                int brandWidth = Math.Max(Px(152), TextWidth(_lblCount.Text, _lblCount.Font) + Px(48));
+                int filtersWidth = GroupWidth(_filters, gap);
+                if (filtersWidth > content && content > gap * 2)
+                {
+                    int slot = (content - gap * 2) / 3;
+                    foreach (AkButton item in _filters) item.Width = slot;
+                    filtersWidth = GroupWidth(_filters, gap);
+                }
+                int actionsWidth = GroupWidth(_actions, gap);
+                int minSearch = Px(118);
+                bool wide = brandWidth + filtersWidth + actionsWidth + minSearch + groupGap * 2 + gap <= content;
+                bool compact = brandWidth + groupGap + actionsWidth > content;
+                AkButton[] actions = compact ? _compactActions : _actions;
+                if (!compact && _moreMenu != null) _moreMenu.Close();
+                if (compact && (_btnSuiteAll.Focused || _btnWinSwap.Focused))
+                {
+                    _btnMore.Visible = true;
+                    _btnMore.Focus();
+                }
+                else if (!compact && _btnMore.Focused)
+                {
+                    _btnSuiteAll.Visible = true;
+                    _btnSuiteAll.Focus();
+                }
+                _btnSuiteAll.Visible = !compact;
+                _btnWinSwap.Visible = !compact;
+                _btnMore.Visible = compact;
+                actionsWidth = GroupWidth(actions, gap);
+                int actionsLeft = right - actionsWidth;
+                brandWidth = Math.Max(1, Math.Min(brandWidth, actionsLeft - pad - groupGap));
+                _leftBrand.SetBounds(pad, top, brandWidth, Px(36));
+                _lblTitle.Width = _lblCount.Width = Math.Max(1, brandWidth - _lblTitle.Left);
 
-                int searchW = Math.Max(110, Math.Min(230, rx - lx));
-                _txtSearch.SetBounds(lx, y + 1, searchW, 24);
+                int row = Math.Max(Px(28), _txtSearch.PreferredHeight);
+                int firstHeight = Math.Max(row, _leftBrand.Height);
+                int topButtons = top + (firstHeight - row) / 2;
+                int tab = 0;
+                if (!wide) PlaceButtons(actions, actionsLeft, topButtons, row, gap, ref tab);
+
+                int filterLeft = wide ? _leftBrand.Right + groupGap : pad;
+                int filterTop = wide ? topButtons : top + firstHeight + gap;
+                int searchLeft = PlaceButtons(_filters, filterLeft, filterTop, row, gap, ref tab);
+                int searchRight = wide ? actionsLeft - groupGap : right;
+                int searchTop = filterTop;
+                if (!wide && searchRight - searchLeft < minSearch)
+                {
+                    searchTop += row + gap;
+                    searchLeft = pad;
+                }
+                int searchW = Math.Max(1, searchRight - searchLeft);
+                if (wide) searchW = Math.Min(Px(244), searchW);
+                _txtSearch.SetBounds(searchLeft, searchTop + (row - _txtSearch.PreferredHeight) / 2, searchW, _txtSearch.PreferredHeight);
+                _txtSearch.TabIndex = tab++;
+                if (wide) PlaceButtons(actions, actionsLeft, topButtons, row, gap, ref tab);
+                _header.Height = (wide ? top + firstHeight : searchTop + row) + top;
             }
-            else if (w >= 585)
+            finally
             {
-                // Medium 2-row responsive header (Row 1: Brand + Primary Actions, Row 2: Filters + Full Search)
-                if (_header.Height != 88) _header.Height = 88;
-                int y1 = 13;
-                int rx = w - pad;
-                rx -= _btnTheme.Width; _btnTheme.Location = new Point(rx, y1); rx -= gap;
-                rx -= _btnWinSwap.Width; _btnWinSwap.Location = new Point(rx, y1); rx -= gap;
-                rx -= _btnSuiteAll.Width; _btnSuiteAll.Location = new Point(rx, y1); rx -= gap;
-                rx -= _btnCheck.Width; _btnCheck.Location = new Point(rx, y1);
-
-                int y2 = 52;
-                int lx = pad;
-                _btnFAll.Location = new Point(lx, y2); lx += _btnFAll.Width + gap;
-                _btnFInst.Location = new Point(lx, y2); lx += _btnFInst.Width + gap;
-                _btnFUpd.Location = new Point(lx, y2); lx += _btnFUpd.Width + gap + 4;
-                int searchW = Math.Max(120, (w - pad) - lx);
-                _txtSearch.SetBounds(lx, y2 + 1, searchW, 24);
+                _arrangingHeader = false;
+                _header.ResumeLayout(false);
             }
-            else
+        }
+
+        private static int TextWidth(string text, Font font)
+        {
+            return TextRenderer.MeasureText(text, font, new Size(int.MaxValue, int.MaxValue),
+                TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
+        }
+
+        private int PillWidth(AkButton button, int minimum)
+        {
+            return Math.Max(Px(minimum), TextWidth(button.Text, button.Font) + Px(button.Icon == AkIcon.None ? 16 : 38));
+        }
+
+        private static int GroupWidth(AkButton[] buttons, int gap)
+        {
+            int width = gap * (buttons.Length - 1);
+            foreach (AkButton button in buttons) width += button.Width;
+            return width;
+        }
+
+        private static int PlaceButtons(AkButton[] buttons, int left, int top, int height, int gap, ref int tab)
+        {
+            foreach (AkButton button in buttons)
             {
-                // Compact 3-row mobile-narrow header (fits cleanly down to 460px!)
-                if (_header.Height != 122) _header.Height = 122;
-                int y1 = 12;
-                int rx = w - pad;
-                rx -= _btnTheme.Width; _btnTheme.Location = new Point(rx, y1); rx -= gap;
-                rx -= _btnCheck.Width; _btnCheck.Location = new Point(rx, y1);
-
-                int y2 = 50;
-                int lx = pad;
-                _btnSuiteAll.Location = new Point(lx, y2); lx += _btnSuiteAll.Width + gap;
-                _btnWinSwap.Location = new Point(lx, y2);
-
-                int y3 = 86;
-                lx = pad;
-                _btnFAll.Location = new Point(lx, y3); lx += _btnFAll.Width + gap;
-                _btnFInst.Location = new Point(lx, y3); lx += _btnFInst.Width + gap;
-                _btnFUpd.Location = new Point(lx, y3); lx += _btnFUpd.Width + gap;
-                int searchW = Math.Max(90, (w - pad) - lx);
-                _txtSearch.SetBounds(lx, y3 + 1, searchW, 24);
+                button.SetBounds(left, top, button.Width, height);
+                button.TabIndex = tab++;
+                left += button.Width + gap;
             }
-            if (_lblCredit != null) _lblCredit.Visible = (w >= 620);
-            if (_footer != null && _footer.Controls["lblTerms"] != null) _footer.Controls["lblTerms"].Visible = (w >= 760);
+            return left;
+        }
+
+        private void LayoutResponsiveFooter()
+        {
+            if (_lblTerms == null || _footer.ClientSize.Width <= 0) return;
+            int pad = Px(14), gap = Px(10), y = Px(2), h = _footer.ClientSize.Height - y * 2;
+            if (h <= 0) return;
+            int right = _footer.ClientSize.Width - pad;
+            int minStatus = Math.Min(Px(148), Math.Max(1, (right - pad) / 2));
+            if (_btnHubUpd.Visible)
+            {
+                int width = Math.Max(1, Math.Min(PillWidth(_btnHubUpd, 148), right - pad - minStatus - gap));
+                right -= width;
+                _btnHubUpd.SetBounds(right, y, width, h);
+                right -= gap;
+            }
+            int termsW = TextWidth(_lblTerms.Text, _lblTerms.Font) + Px(8);
+            int creditW = TextWidth(CreditText, _lblCredit.Font) + Px(8);
+            string credit = CreditText;
+            if (creditW + termsW + gap * 2 > right - pad - minStatus)
+            {
+                credit = "nillygraphics.com";
+                creditW = TextWidth(credit, _lblCredit.Font) + Px(8);
+            }
+            bool showTerms = right - pad - minStatus >= termsW + gap;
+            bool showCredit = right - pad - minStatus >= creditW + gap + (showTerms ? termsW + gap : 0);
+            _lblTerms.Visible = showTerms;
+            _lblCredit.Visible = showCredit;
+            if (showCredit)
+            {
+                _lblCredit.Text = credit;
+                right -= creditW;
+                _lblCredit.SetBounds(right, y, creditW, h);
+                right -= gap;
+            }
+            if (showTerms)
+            {
+                right -= termsW;
+                _lblTerms.SetBounds(right, y, termsW, h);
+                right -= gap;
+            }
+            _lblStatus.SetBounds(pad, y, Math.Max(1, right - pad), h);
+        }
+
+        private static void OpenTerms()
+        {
+            try { Process.Start(new ProcessStartInfo("https://nillygraphics.com/terms-and-conditions/el/#free-software") { UseShellExecute = true }); }
+            catch { }
+        }
+
+        private void ShowMoreMenu()
+        {
+            if (!_btnMore.Visible || _moreMenu != null) return;
+            ContextMenuStrip menu = HubMenuColors.CreateMenu(_dark, FontPill);
+            _moreMenu = menu;
+            ToolStripMenuItem suite = new ToolStripMenuItem(_btnSuiteAll.Text) { Enabled = _btnSuiteAll.Enabled };
+            suite.Click += delegate { InstallOrUpdateFullSuite(); };
+            ToolStripMenuItem settings = new ToolStripMenuItem("Προεπιλογές Windows");
+            settings.Click += delegate { OpenWindowsSwitchWizard(); };
+            menu.Items.Add(suite);
+            menu.Items.Add(settings);
+            if (!_lblTerms.Visible)
+            {
+                menu.Items.Add(new ToolStripSeparator());
+                ToolStripMenuItem terms = new ToolStripMenuItem(_lblTerms.Text);
+                terms.Click += delegate { OpenTerms(); };
+                menu.Items.Add(terms);
+            }
+            menu.Closed += delegate
+            {
+                _moreMenu = null;
+                HubMenuColors.ReleaseAfterClose(menu, this, delegate
+                {
+                    if (!IsDisposed && !Disposing && _moreMenu == null && _btnMore.Visible) _btnMore.Focus();
+                });
+            };
+            menu.Show(_btnMore, new Point(_btnMore.Width, _btnMore.Height + Px(4)), ToolStripDropDownDirection.BelowLeft);
         }
 
         private void LayoutGridPadding()
         {
-            if (_grid == null) return;
-            int cw = _grid.ClientSize.Width;
-            if (cw <= 100) return;
-            int tileStep = 224; // 212px tile + 12px margin
-            int scrollReserve = _grid.VerticalScroll.Visible ? 18 : 6;
-            int usable = Math.Max(tileStep, cw - scrollReserve);
-            int cols = Math.Max(1, usable / tileStep);
-            int leftPad = Math.Max(14, (usable - cols * tileStep) / 2);
-            if (_grid.Padding.Left != leftPad)
-                _grid.Padding = new Padding(leftPad, 14, 12, 16);
+            if (_grid == null || _arrangingGrid || _grid.ClientSize.Width <= 0) return;
+            _arrangingGrid = true;
+            try
+            {
+                // Reserve the same gutter on an empty/filtered list, so columns do not jump.
+                int gutter = _grid.VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth;
+                int usable = Math.Max(1, _grid.ClientSize.Width - gutter);
+                int tileStep = _tiles.Count == 0 ? Px(172) + Px(8) * 2 : _tiles[0].Width + _tiles[0].Margin.Horizontal;
+                int edge = Px(14);
+                int columns = Math.Max(1, (usable - edge * 2) / tileStep);
+                int left = Math.Max(0, (usable - columns * tileStep) / 2);
+                Padding next = new Padding(left, edge, Math.Min(left, edge) + gutter, Px(16));
+                if (_grid.Padding != next) _grid.Padding = next;
+                if (_emptyGrid != null && _emptyGrid.Visible)
+                    _emptyGrid.Width = Math.Max(1, Math.Min(Px(380), _grid.ClientSize.Width - next.Horizontal));
+            }
+            finally { _arrangingGrid = false; }
         }
 
         private void EnsureTilesForAllApps()
@@ -2532,7 +2653,7 @@ namespace NillyHub
             for (int i = 0; i < _apps.Count; i++)
             {
                 if (have.Contains(_apps[i])) continue;
-                SquareAppTile tile = new SquareAppTile(_apps[i], _sharedTip);
+                SquareAppTile tile = new SquareAppTile(_apps[i], _sharedTip, _uiScale);
                 tile.LaunchClicked += OnLaunchApp;
                 tile.UpdateClicked += OnInstallOrUpdateApp;
                 tile.FolderClicked += delegate(SuiteApp ap)
@@ -2554,6 +2675,7 @@ namespace NillyHub
                 anyNew = true;
             }
             _grid.ResumeLayout(anyNew);
+            if (anyNew) LayoutGridPadding();
             UpdateSuiteBannerText();
         }
 
@@ -2585,12 +2707,14 @@ namespace NillyHub
             }
         }
 
-        private static AkButton MkPill(string txt, int w, AkKind kind, AkIcon icon, EventHandler onClick)
+        private AkButton MkPill(string txt, int w, AkKind kind, AkIcon icon, EventHandler onClick)
         {
             AkButton b = new AkButton();
             b.Kind = kind;
             b.Icon = icon;
-            b.Text = txt; b.Width = w; b.Height = 28;
+            b.Text = txt; b.Width = Px(w); b.Height = Px(28);
+            b.Radius = Px(6);
+            b.VisualScale = _uiScale;
             b.Font = FontPill;
             b.Margin = new Padding(3, 1, 3, 0);
             b.Click += onClick;
@@ -2644,11 +2768,12 @@ namespace NillyHub
             _lblCount.ForeColor = fgMuted;
             _lblStatus.ForeColor = fgMuted;
             _lblCredit.ForeColor = orange;
+            if (_emptyGrid != null) _emptyGrid.ForeColor = fgMuted;
             _txtSearch.BackColor = _dark ? Color.FromArgb(24, 26, 27) : Color.White;
             _txtSearch.ForeColor = fgMain;
             _btnTheme.Icon = _dark ? AkIcon.Sun : AkIcon.Moon;
 
-            foreach (AkButton b in new AkButton[] { _btnCheck, _btnWinSwap, _btnTheme, _btnFAll, _btnFInst, _btnFUpd, _btnSuiteAll, _btnHubUpd })
+            foreach (AkButton b in new AkButton[] { _btnCheck, _btnWinSwap, _btnTheme, _btnFAll, _btnFInst, _btnFUpd, _btnSuiteAll, _btnHubUpd, _btnMore })
             { b.Dark = _dark; b.Invalidate(); }
             StyleSuiteAllBtn();
             StylePills();
@@ -2714,7 +2839,7 @@ namespace NillyHub
         private void ApplyFilters(bool refreshTiles = true)
         {
             string q = (_txtSearch.Text ?? "").Trim();
-            int inst = 0, upd = 0;
+            int inst = 0, upd = 0, matches = 0;
 
             _grid.SuspendLayout();
             for (int i = 0; i < _tiles.Count; i++)
@@ -2734,9 +2859,13 @@ namespace NillyHub
                     show = false;
 
                 if (tile.Visible != show) tile.Visible = show;
+                if (show) matches++;
                 if (refreshTiles) tile.RefreshTile(_dark);
             }
+            SetEmptyGrid(matches == 0, q.Length != 0);
             _grid.ResumeLayout(true);
+            LayoutGridPadding();
+            if (!refreshTiles) _grid.AutoScrollPosition = Point.Empty;
 
             string hubVer = GitHubClient.NormalizeVersionTag(Assembly.GetExecutingAssembly().GetName().Version.ToString()) ?? "v1.6";
             _lblCount.Text = hubVer + " · " + inst + "/" + _apps.Count + " τοπικά";
@@ -2744,6 +2873,29 @@ namespace NillyHub
             _btnFInst.Text = "Τοπικά (" + inst + ")";
             _btnFUpd.Text = upd > 0 ? ("Updates (" + upd + ")") : "Updates";
             StyleSuiteAllBtn();
+        }
+
+        private void SetEmptyGrid(bool empty, bool searching)
+        {
+            if (empty && _emptyGrid == null)
+            {
+                _emptyGrid = new Label
+                {
+                    Font = FontInput, ForeColor = _lblStatus.ForeColor,
+                    Height = Px(56), Margin = Padding.Empty, Padding = new Padding(Px(8)),
+                    UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft
+                };
+                _grid.Controls.Add(_emptyGrid);
+            }
+            if (_emptyGrid == null) return;
+            if (empty)
+            {
+                _emptyGrid.Width = Math.Max(1, Math.Min(Px(380), _grid.ClientSize.Width - _grid.Padding.Horizontal));
+                _emptyGrid.Text = searching ? "Δεν βρέθηκαν εφαρμογές. Δοκίμασε άλλη αναζήτηση." :
+                    _filterMode == "updates" ? "Δεν εμφανίζονται διαθέσιμες ενημερώσεις. Πάτησε Sync για έλεγχο." :
+                    "Δεν βρέθηκαν εγκατεστημένες εφαρμογές. Άνοιξε Όλα για να δεις τη σουίτα.";
+            }
+            _emptyGrid.Visible = empty;
         }
 
         private void OnShowAppInfo(SuiteApp app)
@@ -3373,6 +3525,46 @@ namespace NillyHub
     // ========================================================================
     internal enum AkKind { Primary, Secondary, Ghost, Tab, AccentOutline, Danger }
 
+    internal sealed class HubMenuColors : ProfessionalColorTable
+    {
+        private readonly bool _dark;
+        private HubMenuColors(bool dark) { _dark = dark; UseSystemColors = false; }
+
+        public override Color ToolStripDropDownBackground { get { return _dark ? Color.FromArgb(34, 36, 38) : Color.White; } }
+        public override Color MenuItemSelected { get { return _dark ? Color.FromArgb(52, 42, 30) : Color.FromArgb(255, 243, 228); } }
+        public override Color MenuItemSelectedGradientBegin { get { return MenuItemSelected; } }
+        public override Color MenuItemSelectedGradientEnd { get { return MenuItemSelected; } }
+        public override Color MenuBorder { get { return _dark ? Color.FromArgb(58, 62, 66) : Color.FromArgb(210, 216, 224); } }
+        public override Color MenuItemBorder { get { return _dark ? Color.FromArgb(252, 150, 31) : Color.FromArgb(224, 118, 12); } }
+        public override Color SeparatorDark { get { return MenuBorder; } }
+        public override Color SeparatorLight { get { return MenuBorder; } }
+
+        public static ContextMenuStrip CreateMenu(bool dark, Font font)
+        {
+            return new ContextMenuStrip
+            {
+                Font = font, ShowImageMargin = false,
+                ForeColor = dark ? Color.FromArgb(242, 244, 247) : Color.FromArgb(26, 29, 33),
+                Renderer = new ToolStripProfessionalRenderer(new HubMenuColors(dark)) { RoundedEdges = false }
+            };
+        }
+
+        public static void ReleaseAfterClose(ContextMenuStrip menu, Control owner, Action onClosed)
+        {
+            // Native popup teardown still uses the handle after the Closed event.
+            if (!owner.IsHandleCreated || owner.IsDisposed || owner.Disposing) return;
+            try
+            {
+                owner.BeginInvoke((Action)delegate
+                {
+                    menu.Dispose();
+                    if (onClosed != null) onClosed();
+                });
+            }
+            catch (InvalidOperationException) { }
+        }
+    }
+
     internal enum AkIcon
     {
         None, Refresh, Sun, Moon, Search, Pin, Info, Play, Pause, Stop,
@@ -3621,6 +3813,7 @@ namespace NillyHub
         public bool Active = false;
         public bool Dark = true;
         public int Radius = 6;
+        public float VisualScale = 1f;
         private bool _hov = false;
         private bool _down = false;
 
@@ -3738,25 +3931,28 @@ namespace NillyHub
             }
 
             string txt = Text ?? "";
+            int inset = (int)Math.Round(6 * VisualScale);
+            TextFormatFlags flags = TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix |
+                TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
             float yShift = (_down && en) ? 1f : 0f;
             if (Icon != AkIcon.None && txt.Length == 0)
             {
-                AkDraw.DrawIcon(g, Icon, Width * 0.5f, Height * 0.5f + yShift, 13.5f, fg);
+                AkDraw.DrawIcon(g, Icon, Width * 0.5f, Height * 0.5f + yShift, 13.5f * VisualScale, fg);
             }
             else if (Icon != AkIcon.None)
             {
-                System.Drawing.Size ts = System.Windows.Forms.TextRenderer.MeasureText(txt, Font, new System.Drawing.Size(Width, Height), System.Windows.Forms.TextFormatFlags.NoPrefix | System.Windows.Forms.TextFormatFlags.NoPadding);
-                float iconW = 13f, gap = 6f;
-                float totalW = iconW + gap + ts.Width;
-                float startX = System.Math.Max(8f, (Width - totalW) * 0.5f);
-                AkDraw.DrawIcon(g, Icon, startX + iconW * 0.5f, Height * 0.5f + yShift, 12.5f, fg);
-                System.Drawing.Rectangle tr = new System.Drawing.Rectangle((int)(startX + iconW + gap), (int)yShift, System.Math.Max(10, Width - (int)(startX + iconW + gap) - 4), Height);
-                System.Windows.Forms.TextRenderer.DrawText(g, txt, Font, tr, fg, System.Windows.Forms.TextFormatFlags.Left | System.Windows.Forms.TextFormatFlags.VerticalCenter | System.Windows.Forms.TextFormatFlags.NoPrefix | System.Windows.Forms.TextFormatFlags.EndEllipsis);
+                Size ts = TextRenderer.MeasureText(g, txt, Font, new Size(int.MaxValue, int.MaxValue), flags);
+                int iconW = (int)Math.Round(13 * VisualScale);
+                int startX = Math.Max(inset, (Width - iconW - inset - ts.Width) / 2);
+                AkDraw.DrawIcon(g, Icon, startX + iconW * 0.5f, Height * 0.5f + yShift, 12.5f * VisualScale, fg);
+                int textLeft = startX + iconW + inset;
+                if (textLeft < Width - inset)
+                    TextRenderer.DrawText(g, txt, Font, new Rectangle(textLeft, (int)yShift, Width - textLeft - inset, Height), fg, flags);
             }
             else
             {
-                System.Drawing.Rectangle tr = new System.Drawing.Rectangle(4, (int)yShift, System.Math.Max(8, Width - 8), Height);
-                System.Windows.Forms.TextRenderer.DrawText(g, txt, Font, tr, fg, System.Windows.Forms.TextFormatFlags.HorizontalCenter | System.Windows.Forms.TextFormatFlags.VerticalCenter | System.Windows.Forms.TextFormatFlags.NoPrefix | System.Windows.Forms.TextFormatFlags.EndEllipsis);
+                Rectangle tr = new Rectangle(inset, (int)yShift, Math.Max(1, Width - inset * 2), Height);
+                TextRenderer.DrawText(g, txt, Font, tr, fg, flags | TextFormatFlags.HorizontalCenter);
             }
         }
     }

@@ -171,6 +171,12 @@
 - Every interactive control supports full keyboard navigation (`Tab`, `Esc` closes modals/palette, `Ctrl+K` opens Command Palette, `Ctrl+Enter` sends prompt, `Ctrl+1..4` focuses pane, `Ctrl+Shift+1..4` switches layout split, `Ctrl+\`` toggles PowerShell drawer).
 - Visible `#FC961F` focus indicator on keyboard focus.
 
+### 5.6 NillyHub Responsive Layout
+- Group search, filters and actions using the interaction patterns in [Ariakit Toolbar](https://ariakit.com/components/toolbar), [Tab](https://ariakit.com/components/tab) and [Menu](https://ariakit.com/components/menu). Measure button labels and reserve a usable search width; never overlap the brand to fit an action.
+- On compact widths keep Sync, appearance and search visible. Place suite actions and Windows settings under the keyboard-accessible `⋯` menu and return focus to its button on close.
+- Reserve space for the status and the Hub update action before displaying secondary footer links. Center card columns using their real margins and leave a stable scrollbar gutter.
+- Use the existing native WinForms controls and Nilly colors. Do not add a web runtime or dependencies.
+
 ---
 
 ## 6. Native Windows Implementation Checklist (C# `.NET Framework 4.x`)
