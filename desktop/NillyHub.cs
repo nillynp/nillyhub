@@ -1644,11 +1644,34 @@ namespace NillyHub
         {
             _dark = dark;
             _lastTipZone = -99;
-            AccessibleDescription = App.Busy ? "Σε εξέλιξη." :
-                App.IsInstalled ? (App.HasUpdate ? "Διαθέσιμη ενημέρωση. " : "") + "Enter για άνοιγμα, Shift+F10 για ενέργειες." :
-                App.FoundOnGitHub ? "Enter για εγκατάσταση, Shift+F10 για ενέργειες." : "Δεν υπάρχει διαθέσιμη εγκατάσταση.";
+            AccessibleDescription = AppSubtitle() + ". " + TileStatus() + " " +
+                (CanUseAction(0) ? (App.IsInstalled ? "Enter για άνοιγμα. " : "Enter για εγκατάσταση. ") : "") +
+                "Shift+F10 για ενέργειες.";
+            if (_tip != null) _tip.SetToolTip(this, TileTooltip());
             EnsureIconLoaded();
             Invalidate();
+        }
+
+        private string AppSubtitle()
+        {
+            if (App.IsInstalled && App.HasUpdate && !string.IsNullOrEmpty(App.LocalVersion) && !string.IsNullOrEmpty(App.RemoteVersion))
+                return App.LocalVersion + " → " + App.RemoteVersion;
+            if (App.IsInstalled)
+                return !string.IsNullOrEmpty(App.LocalVersion) ? App.LocalVersion + " · " + App.ShortTag : App.ShortTag;
+            if (!string.IsNullOrEmpty(App.RemoteVersion)) return App.ShortTag + " · " + App.RemoteVersion;
+            return App.FoundOnGitHub ? App.ShortTag + " · GitHub" : App.ShortTag;
+        }
+
+        private string TileStatus()
+        {
+            if (App.Busy) return "Σε εξέλιξη.";
+            if (App.IsInstalled) return App.HasUpdate ? "Διαθέσιμη ενημέρωση." : "Εγκατεστημένο.";
+            return App.FoundOnGitHub ? "Διαθέσιμο για εγκατάσταση." : "Δεν υπάρχει διαθέσιμη εγκατάσταση.";
+        }
+
+        private string TileTooltip()
+        {
+            return App.DisplayName + "\r\n" + AppSubtitle() + "\r\n" + TileStatus();
         }
 
         private void EnsureIconLoaded()
@@ -1741,48 +1764,22 @@ namespace NillyHub
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
 
             Rectangle subR = new Rectangle(Px(8), Px(104), Width - Px(16), Px(17));
-            string subTxt;
-            Color subCol = fgMuted;
-            if (App.IsInstalled && App.HasUpdate && !string.IsNullOrEmpty(App.LocalVersion) && !string.IsNullOrEmpty(App.RemoteVersion))
-            {
-                subTxt = App.LocalVersion + " → " + App.RemoteVersion;
-                subCol = Color.FromArgb(252, 150, 31);
-            }
-            else if (App.IsInstalled)
-            {
-                subTxt = !string.IsNullOrEmpty(App.LocalVersion) ? (App.LocalVersion + " · " + App.ShortTag) : App.ShortTag;
-            }
-            else
-            {
-                subTxt = !string.IsNullOrEmpty(App.RemoteVersion)
-                    ? (App.ShortTag + " · " + App.RemoteVersion)
-                    : (App.FoundOnGitHub ? (App.ShortTag + " · GitHub") : App.ShortTag);
-            }
-            TextRenderer.DrawText(g, subTxt, FontSub, subR, subCol,
+            Color subCol = App.IsInstalled && App.HasUpdate ? Color.FromArgb(252, 150, 31) : fgMuted;
+            TextRenderer.DrawText(g, AppSubtitle(), FontSub, subR, subCol,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
 
             using (Pen dp = new Pen(divCol, 1f))
                 g.DrawLine(dp, Px(18), Height - Px(46), Width - Px(18), Height - Px(46));
 
             DrawMiniIconBtn(g, 0, App.IsInstalled ? AkIcon.Play : AkIcon.Download,
-                !App.Busy && (App.IsInstalled || App.FoundOnGitHub),
                 App.IsInstalled ? Color.FromArgb(252, 150, 31) : Color.FromArgb(102, 217, 239));
 
             DrawMiniIconBtn(g, 1, AkIcon.Refresh,
-                App.FoundOnGitHub && !App.Busy,
                 App.HasUpdate ? Color.FromArgb(252, 150, 31) : fgMuted);
 
-            DrawMiniIconBtn(g, 2, AkIcon.Folder,
-                App.IsInstalled && !App.Busy,
-                fgMuted);
-
-            DrawMiniIconBtn(g, 3, AkIcon.External,
-                true,
-                fgMuted);
-
-            DrawMiniIconBtn(g, 4, AkIcon.Info,
-                true,
-                Color.FromArgb(102, 217, 239));
+            DrawMiniIconBtn(g, 2, AkIcon.Folder, fgMuted);
+            DrawMiniIconBtn(g, 3, AkIcon.External, fgMuted);
+            DrawMiniIconBtn(g, 4, AkIcon.Info, Color.FromArgb(102, 217, 239));
         }
 
         private void DrawTinyPill(Graphics g, string text, Color bg, Color fg)
@@ -1800,9 +1797,10 @@ namespace NillyHub
             return new Rectangle(Width - width - Px(10), Px(8), width, Px(16));
         }
 
-        private void DrawMiniIconBtn(Graphics g, int idx, AkIcon icon, bool enabled, Color baseStroke)
+        private void DrawMiniIconBtn(Graphics g, int idx, AkIcon icon, Color baseStroke)
         {
             Rectangle r = _btnRects[idx];
+            bool enabled = CanUseAction(idx);
             bool hov = enabled && (_hoverIconIdx == idx);
             if (hov)
             {
@@ -1827,20 +1825,42 @@ namespace NillyHub
             return -1;
         }
 
+        private bool CanUseAction(int action)
+        {
+            if (action == 3 || action == 4) return true; // Read-only actions stay available during an update.
+            if (App.Busy) return false;
+            if (action == 0) return App.IsInstalled || App.FoundOnGitHub;
+            if (action == 1) return App.IsInstalled && App.FoundOnGitHub;
+            return action == 2 && App.IsInstalled;
+        }
+
+        private bool IsPrimaryHit(Point point)
+        {
+            // Clicks in the gaps between action icons must not open the app.
+            return (App.IsInstalled && point.Y < Height - Px(46)) ||
+                (!App.IsInstalled && App.FoundOnGitHub && BadgeBounds(InstallBadge).Contains(point));
+        }
+
         protected override void OnMouseMove(MouseEventArgs e)
         {
             int bi = HitTestBtn(e.Location);
+            Cursor wanted = CanUseAction(bi >= 0 ? bi : IsPrimaryHit(e.Location) ? 0 : -1) ? Cursors.Hand : Cursors.Default;
+            if (Cursor != wanted) Cursor = wanted;
             if (!_tileHover || bi != _hoverIconIdx)
             {
                 _tileHover = true;
                 _hoverIconIdx = bi;
-                Cursor = Cursors.Hand;
                 Invalidate();
             }
             if (bi != _lastTipZone && _tip != null)
             {
                 _lastTipZone = bi;
-                if (bi == 0) _tip.SetToolTip(this, App.IsInstalled ? "Άνοιγμα" : "Εγκατάσταση");
+                if (bi < 0) _tip.SetToolTip(this, TileTooltip());
+                else if (!CanUseAction(bi))
+                    _tip.SetToolTip(this, App.Busy || bi == 0 ? TileStatus() :
+                        bi == 2 ? "Ο φάκελος είναι διαθέσιμος μετά την εγκατάσταση." :
+                        "Η ενημέρωση είναι διαθέσιμη για εγκατεστημένες εφαρμογές με έκδοση στο GitHub.");
+                else if (bi == 0) _tip.SetToolTip(this, App.IsInstalled ? "Άνοιγμα" : "Εγκατάσταση");
                 else if (bi == 1)
                 {
                     string vTip = (App.HasUpdate && !string.IsNullOrEmpty(App.LocalVersion) && !string.IsNullOrEmpty(App.RemoteVersion))
@@ -1851,7 +1871,6 @@ namespace NillyHub
                 else if (bi == 2) _tip.SetToolTip(this, "Φάκελος");
                 else if (bi == 3) _tip.SetToolTip(this, "Σελίδα");
                 else if (bi == 4) _tip.SetToolTip(this, "Σύγκριση");
-                else _tip.SetToolTip(this, "");
             }
             base.OnMouseMove(e);
         }
@@ -1874,29 +1893,25 @@ namespace NillyHub
             }
             if (e.Button != MouseButtons.Left) return;
             Focus();
-            if (App.Busy) return;
             int bi = HitTestBtn(e.Location);
-            if (bi == 1) { if (App.FoundOnGitHub && UpdateClicked != null) UpdateClicked(App); }
-            else if (bi == 2) { if (App.IsInstalled && FolderClicked != null) FolderClicked(App); }
-            else if (bi == 3) { if (SiteClicked != null) SiteClicked(App); }
-            else if (bi == 4) { if (InfoClicked != null) InfoClicked(App); }
-            else if (bi == 0 || App.IsInstalled || (App.FoundOnGitHub && BadgeBounds(InstallBadge).Contains(e.Location)))
-                InvokePrimaryAction();
+            if (bi >= 0) InvokeAction(bi);
+            else if (IsPrimaryHit(e.Location)) InvokeAction(0);
             base.OnMouseClick(e);
         }
 
-        private void InvokePrimaryAction()
+        private void InvokeAction(int action)
         {
-            if (App.Busy) return;
-            if (App.IsInstalled) { if (LaunchClicked != null) LaunchClicked(App); }
-            else if (App.FoundOnGitHub && UpdateClicked != null) UpdateClicked(App);
+            if (!CanUseAction(action)) return;
+            Action<SuiteApp> callback = action == 0 ? (App.IsInstalled ? LaunchClicked : UpdateClicked) :
+                action == 1 ? UpdateClicked : action == 2 ? FolderClicked : action == 3 ? SiteClicked : InfoClicked;
+            if (callback != null) callback(App);
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
             if (keyData == Keys.Enter || keyData == Keys.Space)
             {
-                InvokePrimaryAction();
+                InvokeAction(0);
                 return true;
             }
             if (keyData == (Keys.Shift | Keys.F10) || keyData == Keys.Apps)
@@ -1914,32 +1929,33 @@ namespace NillyHub
         {
             ContextMenuStrip cms = HubMenuColors.CreateMenu(_dark, FontSub);
             ToolStripMenuItem miRun = new ToolStripMenuItem(App.IsInstalled ? ("▶  Άνοιγμα " + App.DisplayName) : ("↓  Εγκατάσταση " + App.DisplayName + " (0€)"));
-            miRun.Enabled = !App.Busy && (App.IsInstalled || App.FoundOnGitHub);
-            miRun.Click += delegate { InvokePrimaryAction(); };
+            miRun.Enabled = CanUseAction(0);
+            miRun.Click += delegate { InvokeAction(0); };
             cms.Items.Add(miRun);
 
             ToolStripMenuItem miUpd = new ToolStripMenuItem(App.HasUpdate ? "↻  Ενημέρωση από GitHub (Νέα έκδοση!)" : "↻  Έλεγχος / Επανεγκατάσταση από GitHub");
-            miUpd.Enabled = App.IsInstalled && App.FoundOnGitHub && !App.Busy;
-            miUpd.Click += delegate { if (UpdateClicked != null) UpdateClicked(App); };
+            miUpd.Enabled = CanUseAction(1);
+            miUpd.Click += delegate { InvokeAction(1); };
             cms.Items.Add(miUpd);
 
             ToolStripMenuItem miDir = new ToolStripMenuItem("Άνοιγμα τοπικού φακέλου");
-            miDir.Enabled = App.IsInstalled;
-            miDir.Click += delegate { if (FolderClicked != null) FolderClicked(App); };
+            miDir.Enabled = CanUseAction(2);
+            miDir.Click += delegate { InvokeAction(2); };
             cms.Items.Add(miDir);
 
             ToolStripMenuItem miWeb = new ToolStripMenuItem("Σελίδα nillygraphics.com / GitHub");
-            miWeb.Click += delegate { if (SiteClicked != null) SiteClicked(App); };
+            miWeb.Click += delegate { InvokeAction(3); };
             cms.Items.Add(miWeb);
 
             ToolStripMenuItem miInfo = new ToolStripMenuItem("ⓘ  Σύγκριση με Windows (RAM, Δίσκος, CPU/GPU)");
-            miInfo.Click += delegate { if (InfoClicked != null) InfoClicked(App); };
+            miInfo.Click += delegate { InvokeAction(4); };
             cms.Items.Add(miInfo);
 
             if (App.IsInstalled)
             {
                 cms.Items.Add(new ToolStripSeparator());
                 ToolStripMenuItem miUn = new ToolStripMenuItem("✕  Απεγκατάσταση " + App.DisplayName + "...");
+                miUn.Enabled = !App.Busy;
                 miUn.ForeColor = Color.FromArgb(200, 38, 60);
                 miUn.Click += delegate { if (UninstallClicked != null) UninstallClicked(App); };
                 cms.Items.Add(miUn);

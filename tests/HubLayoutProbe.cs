@@ -26,6 +26,7 @@ namespace NillyHub
             int failures = 0;
             int cases = 0;
             int dialogCases = 0;
+            int tileCases = 0;
             foreach (int dpi in baseline ? new[] { 96 } : new[] { 96, 120, 144, 192 })
             {
                 ConstructorInfo scaled = typeof(MainForm).GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
@@ -117,13 +118,83 @@ namespace NillyHub
                                     failures += Fail(dpi + "dpi", "clearing search did not restore the cards");
                             }
                             failures += CheckDialogs(form, search, dpi, systemDpi, previews, ref dialogCases);
+                            failures += CheckTile(form, dpi, ref tileCases);
                         }
                         form.Close();
                     }
                 }
             }
-            Console.WriteLine("LAYOUT_CASES=" + cases + " DIALOG_CASES=" + dialogCases + " FAILURES=" + failures);
+            Console.WriteLine("LAYOUT_CASES=" + cases + " DIALOG_CASES=" + dialogCases + " TILE_CASES=" + tileCases + " FAILURES=" + failures);
             return failures == 0 ? 0 : 1;
+        }
+
+        private static int CheckTile(Form owner, int dpi, ref int cases)
+        {
+            int errors = 0;
+            SuiteApp app = new SuiteApp
+            {
+                Id = "layout-test-tile", RepoName = "layout-test-tile",
+                DisplayName = "Nilly Example with a long app name that will not fit the card",
+                ShortTag = "Έλεγχος διάταξης", LocalVersion = "v2026.123.4567", RemoteVersion = "v2027.123.9876",
+                AccentColor = Color.FromArgb(252, 150, 31)
+            };
+            using (ToolTip tip = new ToolTip())
+            using (Form host = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.CenterParent })
+            using (SquareAppTile tile = new SquareAppTile(app, tip, dpi / 96f))
+            {
+                host.ClientSize = tile.Size;
+                host.Controls.Add(tile);
+                host.Show(owner);
+                int[] hits = new int[5];
+                tile.LaunchClicked += delegate { hits[0]++; };
+                tile.UpdateClicked += delegate { hits[1]++; };
+                tile.FolderClicked += delegate { hits[2]++; };
+                tile.SiteClicked += delegate { hits[3]++; };
+                tile.InfoClicked += delegate { hits[4]++; };
+                Rectangle[] actions = (Rectangle[])typeof(SquareAppTile).GetField("_btnRects", Fields).GetValue(tile);
+                MethodInfo mouseMove = typeof(SquareAppTile).GetMethod("OnMouseMove", Fields);
+                MethodInfo mouseClick = typeof(SquareAppTile).GetMethod("OnMouseClick", Fields);
+                MethodInfo key = typeof(SquareAppTile).GetMethod("ProcessCmdKey", Fields);
+                foreach (string state in new[] { "installed", "busy", "download", "offline" })
+                {
+                    app.IsInstalled = state == "installed" || state == "busy";
+                    app.HasUpdate = app.IsInstalled;
+                    app.FoundOnGitHub = state != "offline";
+                    app.Busy = state == "busy";
+                    tile.RefreshTile(true);
+                    Array.Clear(hits, 0, hits.Length);
+                    string scenario = "tile / " + dpi + "dpi / " + state;
+                    string fullText = tip.GetToolTip(tile);
+                    if (!fullText.Contains(app.DisplayName) || !fullText.Contains(app.RemoteVersion) ||
+                        (app.IsInstalled && !fullText.Contains(app.LocalVersion)) ||
+                        !tile.AccessibleDescription.Contains(app.RemoteVersion) || !tile.AccessibleDescription.Contains("Shift+F10"))
+                        errors += Fail(scenario, "full name or version not available");
+
+                    for (int i = 0; i < actions.Length; i++)
+                    {
+                        Rectangle b = actions[i];
+                        mouseMove.Invoke(tile, new object[] { new MouseEventArgs(MouseButtons.None, 0, b.Left + b.Width / 2, b.Top + 1, 0) });
+                        bool enabled = i >= 3 || state == "installed" || (state == "download" && i == 0);
+                        if ((tile.Cursor == Cursors.Hand) != enabled)
+                            errors += Fail(scenario, "cursor disagrees with action " + i);
+                        mouseClick.Invoke(tile, new object[] { new MouseEventArgs(MouseButtons.Left, 1, b.Left + b.Width / 2, b.Top + 1, 0) });
+                    }
+                    for (int i = 0; i < hits.Length; i++)
+                    {
+                        int expected = i >= 3 || state == "installed" || (state == "download" && i == 1) ? 1 : 0;
+                        if (hits[i] != expected) errors += Fail(scenario, "unexpected click count for action " + i);
+                    }
+
+                    mouseClick.Invoke(tile, new object[] { new MouseEventArgs(MouseButtons.Left, 1, actions[0].Right, actions[0].Top + 1, 0) });
+                    if (hits[0] != (state == "installed" ? 1 : 0))
+                        errors += Fail(scenario, "gap between icons launched the app");
+                    key.Invoke(tile, new object[] { new Message(), Keys.Enter });
+                    if (hits[0] != (state == "installed" ? 2 : 0) || hits[1] != (state == "installed" ? 1 : state == "download" ? 2 : 0))
+                        errors += Fail(scenario, "Enter did not match the primary action");
+                    cases++;
+                }
+            }
+            return errors;
         }
 
         private static int CheckDialogs(MainForm owner, Control opener, int dpi, int systemDpi, string previews, ref int cases)
