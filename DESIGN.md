@@ -179,6 +179,20 @@
 - Use [Ariakit's scrollable Dialog example](https://ariakit.com/examples/dialog-backdrop-scrollable) as a reference: fit modals to the screen, wrap their text, and scroll the body without moving the confirmation and close buttons. On narrow screens, place each comparison metric above its two values.
 - Use the existing native WinForms controls and Nilly colors. Do not add a web runtime or dependencies.
 
+### 5.7 Shared Suite Interactions
+
+Use the official [Ariakit Toolbar example](https://ariakit.com/examples/toolbar), [Button example](https://ariakit.com/examples/button), and [Tooltip example](https://ariakit.com/examples/tooltip) as interaction references. Ariakit components are unstyled by default; the shared colors remain Nilly's.
+
+| State | Shared behavior |
+| :--- | :--- |
+| Resting / hovered | Charcoal secondary buttons, distinct lighter fill and border on pointer hover. Primary stays orange (`#FC961F` → `#FFA940`). |
+| Pressed | Charcoal darkens to `#202225`; orange deepens to `#E58414`. Disabled controls don't activate or show enabled feedback. |
+| Keyboard focus | Contrast ring, generally 2 px orange (dark ink inside an orange button where needed). Active tabs keep a separate indicator. |
+| Icon-only or abbreviated action | Provide an accessible name independently of the tooltip. Use a short description and its shortcut, if one exists, on hover and keyboard focus. |
+| Overflow | Keep primary controls visible; measure action groups, wrap or move secondary actions to a menu, and clip only supplementary text with a way to read it in full. |
+
+Use a single WinForms button implementation (`AkButton` in `desktop/NillyHub.cs`). `scripts/Sync-WinFormsDesign.ps1` copies it into catalog checkouts before building, preserving the existing single-file builds. `design/web/suite-controls.*` supplies matching behavior for the two apps that already use HTML; `scripts/Sync-WebDesign.ps1` copies those assets. WPF and specialized controls implement the same states natively. No React, WebView, timer loop, or new service is added to the native apps.
+
 ---
 
 ## 6. Native Windows Implementation Checklist (C# `.NET Framework 4.x`)

@@ -2667,11 +2667,12 @@ namespace NillyHub
                 };
             }
 
-            _sharedTip.SetToolTip(_btnCheck, "Συγχρονισμός GitHub");
-            _sharedTip.SetToolTip(_btnSuiteAll, "Εγκαθιστά όλη τη NillyGraphics Suite & αντικαθιστά με ασφάλεια τα βαριά Windows Defaults (Zero Admin · SHA-256 · 100% αναστρέψιμο)");
-            _sharedTip.SetToolTip(_btnWinSwap, "Επιλεκτική ασφαλής αντικατάσταση προεπιλογών Windows (κρατάει codecs · 100% αναστρέψιμο)");
-            _sharedTip.SetToolTip(_btnTheme, "Dark / Light");
-            _sharedTip.SetToolTip(_btnMore, _btnMore.AccessibleName);
+            _btnCheck.Hint = "Συγχρονισμός GitHub";
+            _btnSuiteAll.Hint = "Εγκατάσταση ή ενημέρωση της NillyGraphics Suite και ρυθμίσεις προεπιλογών Windows";
+            _btnWinSwap.Hint = "Επιλογή προεπιλογών Windows";
+            _btnTheme.Hint = "Εναλλαγή σκοτεινού / φωτεινού θέματος";
+            _btnTheme.AccessibleName = _btnTheme.Hint;
+            _btnMore.Hint = _btnMore.AccessibleName;
             _sharedTip.SetToolTip(_txtSearch, "Αναζήτηση (Ctrl+F)");
 
             _header.Controls.AddRange(new Control[] { _leftBrand, _btnFAll, _btnFInst, _btnFUpd, _txtSearch, _btnCheck, _btnSuiteAll, _btnWinSwap, _btnMore, _btnTheme });
@@ -2698,7 +2699,7 @@ namespace NillyHub
                 Font = FontPill, Text = "Hub Update"
             };
             _btnHubUpd.Click += delegate { RunHubSelfUpdate(); };
-            _sharedTip.SetToolTip(_btnHubUpd, "Αυτόματη SHA-256 ενημέρωση του NillyHub από GitHub");
+            _btnHubUpd.Hint = "Αυτόματη SHA-256 ενημέρωση του NillyHub από GitHub";
             _lblCredit = new Label { TextAlign = ContentAlignment.MiddleRight, Font = FontFooter, Cursor = Cursors.Hand, UseMnemonic = false, Text = CreditText };
             _lblCredit.Click += delegate { try { Process.Start(new ProcessStartInfo("https://nillygraphics.com/") { UseShellExecute = true }); } catch { } };
             _lblTerms = new Label { Name = "lblTerms", TextAlign = ContentAlignment.MiddleRight, Font = FontFooter, Cursor = Cursors.Hand, UseMnemonic = false, ForeColor = Color.FromArgb(142, 150, 165), Text = "Όροι & Άδεια (MIT)" };
@@ -4011,12 +4012,15 @@ namespace NillyHub
 
     internal sealed class AkButton : System.Windows.Forms.Button
     {
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<System.Windows.Forms.Form, ButtonHint> Hints =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<System.Windows.Forms.Form, ButtonHint>();
         public AkKind Kind = AkKind.Secondary;
         public AkIcon Icon = AkIcon.None;
         public bool Active = false;
         public bool Dark = true;
         public int Radius = 6;
         public float VisualScale = 1f;
+        public string Hint;
         private bool _hov = false;
         private bool _down = false;
 
@@ -4032,15 +4036,135 @@ namespace NillyHub
             UseMnemonic = false;
         }
 
-        protected override void OnMouseEnter(System.EventArgs e) { _hov = true; Invalidate(); base.OnMouseEnter(e); }
-        protected override void OnMouseLeave(System.EventArgs e) { _hov = false; _down = false; Invalidate(); base.OnMouseLeave(e); }
-        protected override void OnMouseDown(System.Windows.Forms.MouseEventArgs e) { if (e.Button == System.Windows.Forms.MouseButtons.Left) { _down = true; Invalidate(); } base.OnMouseDown(e); }
-        protected override void OnMouseUp(System.Windows.Forms.MouseEventArgs e) { _down = false; Invalidate(); base.OnMouseUp(e); }
-        protected override void OnGotFocus(System.EventArgs e) { base.OnGotFocus(e); Invalidate(); }
-        protected override void OnLostFocus(System.EventArgs e) { base.OnLostFocus(e); Invalidate(); }
-        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        public static void SetHint(System.Windows.Forms.ToolTip fallback, System.Windows.Forms.Control control, string text)
         {
-            if (keyData == Keys.Enter) { PerformClick(); return true; }
+            AkButton button = control as AkButton;
+            if (button != null) button.Hint = text;
+            else fallback.SetToolTip(control, text);
+        }
+
+        private string IconLabel()
+        {
+            switch (Icon)
+            {
+                case AkIcon.Refresh: return "Ανανέωση";
+                case AkIcon.Sun:
+                case AkIcon.Moon: return "Εναλλαγή θέματος";
+                case AkIcon.Pin: return "Πάντα στην κορυφή";
+                case AkIcon.Search: return "Αναζήτηση";
+                case AkIcon.Info: return "Πληροφορίες";
+                case AkIcon.Play: return "Έναρξη";
+                case AkIcon.Pause: return "Παύση";
+                case AkIcon.Stop: return "Διακοπή";
+                case AkIcon.Plus: return "Προσθήκη";
+                case AkIcon.Minus: return "Αφαίρεση";
+                case AkIcon.Close: return "Κλείσιμο";
+                case AkIcon.Folder: return "Άνοιγμα φακέλου";
+                case AkIcon.Copy: return "Αντιγραφή";
+                case AkIcon.Trash: return "Διαγραφή";
+                case AkIcon.Swap: return "Εναλλαγή";
+                case AkIcon.Download: return "Λήψη";
+                case AkIcon.Pipette: return "Επιλογή χρώματος";
+                case AkIcon.Filter: return "Φίλτρα";
+                case AkIcon.Edit: return "Επεξεργασία";
+                case AkIcon.Save: return "Αποθήκευση";
+                case AkIcon.External: return "Άνοιγμα σε νέο παράθυρο";
+                case AkIcon.ChevLeft: return "Προηγούμενο";
+                case AkIcon.ChevRight: return "Επόμενο";
+                case AkIcon.None: return "";
+                default: return Icon.ToString();
+            }
+        }
+
+        protected override void OnHandleCreated(System.EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            if (System.String.IsNullOrEmpty(Text) && System.String.IsNullOrEmpty(AccessibleName))
+                AccessibleName = System.String.IsNullOrEmpty(Hint) ? IconLabel() : Hint;
+        }
+
+        internal string HintText()
+        {
+            if (!System.String.IsNullOrEmpty(Hint)) return Hint;
+            if (System.String.IsNullOrEmpty(Text))
+                return System.String.IsNullOrEmpty(AccessibleName) ? IconLabel() : AccessibleName;
+            int space = Width - (int)System.Math.Round((Icon == AkIcon.None ? 12 : 31) * VisualScale);
+            int natural = System.Windows.Forms.TextRenderer.MeasureText(Text, Font, System.Drawing.Size.Empty,
+                System.Windows.Forms.TextFormatFlags.NoPadding | System.Windows.Forms.TextFormatFlags.NoPrefix |
+                System.Windows.Forms.TextFormatFlags.SingleLine).Width;
+            return natural > space ? Text : "";
+        }
+
+        private void ShowHint()
+        {
+            if (!Enabled || !Visible) return;
+            System.Windows.Forms.Form form = FindForm();
+            string text = HintText();
+            if (form == null || System.String.IsNullOrEmpty(text)) return;
+            Hints.GetValue(form, delegate(System.Windows.Forms.Form owner) { return new ButtonHint(owner); }).Show(this, text);
+        }
+
+        private bool HideHint()
+        {
+            System.Windows.Forms.Form form = FindForm();
+            ButtonHint hint;
+            return form != null && Hints.TryGetValue(form, out hint) && hint.Hide(this);
+        }
+
+        private sealed class ButtonHint
+        {
+            private readonly System.Windows.Forms.ToolTip _tip = new System.Windows.Forms.ToolTip();
+            private AkButton _anchor;
+            private int _shownAt;
+
+            public ButtonHint(System.Windows.Forms.Form owner)
+            {
+                _tip.OwnerDraw = true;
+                _tip.Draw += delegate(object sender, System.Windows.Forms.DrawToolTipEventArgs e)
+                { e.DrawBackground(); e.DrawBorder(); e.DrawText(System.Windows.Forms.TextFormatFlags.NoPrefix | System.Windows.Forms.TextFormatFlags.VerticalCenter | System.Windows.Forms.TextFormatFlags.HorizontalCenter); };
+                owner.Disposed += delegate { _tip.Dispose(); _anchor = null; };
+                owner.Deactivate += delegate { if (_anchor != null) Hide(_anchor); };
+            }
+
+            public void Show(AkButton anchor, string text)
+            {
+                if (_anchor != null) Hide(_anchor);
+                _tip.BackColor = anchor.Dark ? System.Drawing.Color.FromArgb(34, 36, 38) : System.Drawing.Color.White;
+                _tip.ForeColor = anchor.Dark ? System.Drawing.Color.FromArgb(242, 244, 247) : System.Drawing.Color.FromArgb(26, 29, 33);
+                _anchor = anchor;
+                _shownAt = System.Environment.TickCount;
+                _tip.Show(text, anchor, anchor.Width / 2, anchor.Height + 4, 5000);
+            }
+
+            public bool Hide(AkButton anchor)
+            {
+                if (_anchor != anchor) return false;
+                _anchor = null;
+                if (!anchor.IsDisposed && anchor.IsHandleCreated) _tip.Hide(anchor);
+                return unchecked((uint)(System.Environment.TickCount - _shownAt)) < 5000;
+            }
+        }
+
+        protected override void OnMouseEnter(System.EventArgs e) { _hov = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseHover(System.EventArgs e) { base.OnMouseHover(e); ShowHint(); }
+        protected override void OnMouseLeave(System.EventArgs e) { _hov = false; _down = false; HideHint(); Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseDown(System.Windows.Forms.MouseEventArgs e) { HideHint(); if (Enabled && e.Button == System.Windows.Forms.MouseButtons.Left) { _down = true; Invalidate(); } base.OnMouseDown(e); }
+        protected override void OnMouseUp(System.Windows.Forms.MouseEventArgs e) { _down = false; Invalidate(); base.OnMouseUp(e); }
+        protected override void OnGotFocus(System.EventArgs e) { base.OnGotFocus(e); if (ShowFocusCues && System.Windows.Forms.Control.MouseButtons == System.Windows.Forms.MouseButtons.None) ShowHint(); Invalidate(); }
+        protected override void OnLostFocus(System.EventArgs e) { _down = false; HideHint(); base.OnLostFocus(e); Invalidate(); }
+        protected override void OnEnabledChanged(System.EventArgs e)
+        {
+            if (!Enabled) { _down = false; HideHint(); }
+            Cursor = Enabled ? System.Windows.Forms.Cursors.Hand : System.Windows.Forms.Cursors.Default;
+            base.OnEnabledChanged(e);
+            Invalidate();
+        }
+        protected override void OnKeyDown(System.Windows.Forms.KeyEventArgs e) { if (e.KeyCode == System.Windows.Forms.Keys.Space) { _down = true; Invalidate(); } base.OnKeyDown(e); }
+        protected override void OnKeyUp(System.Windows.Forms.KeyEventArgs e) { if (e.KeyCode == System.Windows.Forms.Keys.Space) { _down = false; Invalidate(); } base.OnKeyUp(e); }
+        protected override bool ProcessCmdKey(ref System.Windows.Forms.Message msg, System.Windows.Forms.Keys keyData)
+        {
+            if (keyData == System.Windows.Forms.Keys.Escape && HideHint()) return true;
+            if (keyData == System.Windows.Forms.Keys.Enter) { HideHint(); PerformClick(); return true; }
             return base.ProcessCmdKey(ref msg, keyData);
         }
 
@@ -4111,6 +4235,9 @@ namespace NillyHub
                 fg = en ? (Active ? accent : fgMain) : fgDis;
             }
 
+            if (_down && en)
+                bg = Kind == AkKind.Primary ? System.Drawing.Color.FromArgb(229, 132, 20) :
+                    (Dark ? System.Drawing.Color.FromArgb(32, 34, 37) : System.Drawing.Color.FromArgb(219, 224, 232));
             float ox = 0.5f, oy = (_down && en) ? 1.5f : 0.5f;
             float rw = Width - 1.5f, rh = Height - 1.5f - ((_down && en) ? 1f : 0f);
             if (drawFill || bd.A > 0)
@@ -4134,9 +4261,10 @@ namespace NillyHub
             }
 
             string txt = Text ?? "";
-            int inset = (int)Math.Round(6 * VisualScale);
-            TextFormatFlags flags = TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix |
-                TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
+            int inset = (int)System.Math.Round(6 * VisualScale);
+            System.Windows.Forms.TextFormatFlags flags = System.Windows.Forms.TextFormatFlags.SingleLine |
+                System.Windows.Forms.TextFormatFlags.VerticalCenter | System.Windows.Forms.TextFormatFlags.NoPrefix |
+                System.Windows.Forms.TextFormatFlags.NoPadding | System.Windows.Forms.TextFormatFlags.EndEllipsis;
             float yShift = (_down && en) ? 1f : 0f;
             if (Icon != AkIcon.None && txt.Length == 0)
             {
@@ -4144,18 +4272,18 @@ namespace NillyHub
             }
             else if (Icon != AkIcon.None)
             {
-                Size ts = TextRenderer.MeasureText(g, txt, Font, new Size(int.MaxValue, int.MaxValue), flags);
-                int iconW = (int)Math.Round(13 * VisualScale);
-                int startX = Math.Max(inset, (Width - iconW - inset - ts.Width) / 2);
+                System.Drawing.Size ts = System.Windows.Forms.TextRenderer.MeasureText(g, txt, Font, new System.Drawing.Size(int.MaxValue, int.MaxValue), flags);
+                int iconW = (int)System.Math.Round(13 * VisualScale);
+                int startX = System.Math.Max(inset, (Width - iconW - inset - ts.Width) / 2);
                 AkDraw.DrawIcon(g, Icon, startX + iconW * 0.5f, Height * 0.5f + yShift, 12.5f * VisualScale, fg);
                 int textLeft = startX + iconW + inset;
                 if (textLeft < Width - inset)
-                    TextRenderer.DrawText(g, txt, Font, new Rectangle(textLeft, (int)yShift, Width - textLeft - inset, Height), fg, flags);
+                    System.Windows.Forms.TextRenderer.DrawText(g, txt, Font, new System.Drawing.Rectangle(textLeft, (int)yShift, Width - textLeft - inset, Height), fg, flags);
             }
             else
             {
-                Rectangle tr = new Rectangle(inset, (int)yShift, Math.Max(1, Width - inset * 2), Height);
-                TextRenderer.DrawText(g, txt, Font, tr, fg, flags | TextFormatFlags.HorizontalCenter);
+                System.Drawing.Rectangle tr = new System.Drawing.Rectangle(inset, (int)yShift, System.Math.Max(1, Width - inset * 2), Height);
+                System.Windows.Forms.TextRenderer.DrawText(g, txt, Font, tr, fg, flags | System.Windows.Forms.TextFormatFlags.HorizontalCenter);
             }
         }
     }

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="el" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="../design/web/suite-controls.css">
+</head>
+<body>
+  <button id="sample" class="icon-btn" title="Περισσότερες ενέργειες" aria-describedby="extra">⋯</button>
+  <span id="extra">Συντομεύσεις</span>
+  <button id="disabled" disabled title="Μη διαθέσιμο">×</button>
+  <output id="result">PENDING</output>
+  <script src="../design/web/suite-controls.js"></script>
+  <script>
+    const sample = document.querySelector('#sample');
+    const disabled = document.querySelector('#disabled');
+    const result = document.querySelector('#result');
+    const tip = document.querySelector('[role=tooltip]');
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const assert = (value, message) => { if (!value) throw new Error(message); };
+    (async () => {
+      try {
+        sample.focus();
+        await wait(50);
+        assert(!tip.hidden && tip.textContent === 'Περισσότερες ενέργειες', 'keyboard focus tooltip');
+        assert(sample.getAttribute('aria-label') === tip.textContent, 'independent button name');
+        assert(getComputedStyle(sample).outlineStyle === 'solid', 'keyboard focus outline');
+        sample.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
+        assert(tip.hidden && sample.getAttribute('aria-describedby') === 'extra', 'Escape and description cleanup');
+        sample.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
+        await wait(450);
+        assert(!tip.hidden, 'pointer hover tooltip');
+        sample.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse' }));
+        await wait(150);
+        assert(tip.hidden, 'tooltip dismissed on pointer exit');
+        disabled.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
+        await wait(450);
+        assert(tip.hidden, 'disabled control tooltip');
+        result.textContent = 'WEB_INTERACTIONS_PASS';
+      } catch (error) {
+        result.textContent = 'FAIL: ' + error.message;
+      }
+    })();
+  </script>
+</body>
+</html>

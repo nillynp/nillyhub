@@ -119,6 +119,7 @@ namespace NillyHub
                             }
                             failures += CheckDialogs(form, search, dpi, systemDpi, previews, ref dialogCases);
                             failures += CheckTile(form, dpi, ref tileCases);
+                            failures += CheckSharedButton(form, dpi);
                         }
                         form.Close();
                     }
@@ -126,6 +127,44 @@ namespace NillyHub
             }
             Console.WriteLine("LAYOUT_CASES=" + cases + " DIALOG_CASES=" + dialogCases + " TILE_CASES=" + tileCases + " FAILURES=" + failures);
             return failures == 0 ? 0 : 1;
+        }
+
+        private static int CheckSharedButton(Form owner, int dpi)
+        {
+            string scenario = "shared button / " + dpi + "dpi";
+            using (Form host = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.CenterParent })
+            using (AkButton button = new AkButton { Icon = AkIcon.Refresh, Size = new Size(100, 34), VisualScale = dpi / 96f })
+            {
+                host.ClientSize = button.Size;
+                host.Controls.Add(button);
+                host.Show(owner);
+                Application.DoEvents();
+                if (button.HintText() != "Ανανέωση" || button.AccessibleName != "Ανανέωση")
+                    return Fail(scenario, "icon-only control has no tooltip or accessible name");
+                Color rest = ButtonFill(button);
+                Type type = typeof(AkButton);
+                type.GetMethod("OnMouseEnter", Fields).Invoke(button, new object[] { EventArgs.Empty });
+                Color hover = ButtonFill(button);
+                type.GetMethod("OnMouseDown", Fields).Invoke(button, new object[] { new MouseEventArgs(MouseButtons.Left, 1, 5, 5, 0) });
+                Color down = ButtonFill(button);
+                button.Enabled = false;
+                Color disabled = ButtonFill(button);
+                if (rest == hover || hover == down || down == disabled || rest == disabled)
+                    return Fail(scenario, "button paint did not distinguish rest, hover, pressed and disabled");
+                button.Text = "Πλήρης περιγραφή μιας πολύ μεγάλης ενέργειας";
+                if (button.HintText() != button.Text)
+                    return Fail(scenario, "clipped caption not available in a tooltip");
+            }
+            return 0;
+        }
+
+        private static Color ButtonFill(Control button)
+        {
+            using (Bitmap image = new Bitmap(button.Width, button.Height))
+            {
+                button.DrawToBitmap(image, new Rectangle(0, 0, image.Width, image.Height));
+                return image.GetPixel(10, image.Height / 2);
+            }
         }
 
         private static int CheckTile(Form owner, int dpi, ref int cases)
