@@ -23,6 +23,8 @@
 
 Το **NillyHub v1.6.22+** ελέγχει και την ψηφιακή υπογραφή του δημόσιου καταλόγου. Ο έλεγχος για νέες εφαρμογές και σταθερές εκδόσεις γίνεται χωρίς λογαριασμό GitHub, στο άνοιγμα, με **Sync** και ανά 15 λεπτά όσο το Hub είναι ανοιχτό και δεν είναι ελαχιστοποιημένο. Ο συγχρονισμός δεν εγκαθιστά τίποτα. Αν το παλιό Hub εμφανίζει `403`, κατέβασε μία φορά την τελευταία έκδοση από τα [Releases](https://github.com/nillynp/nillyhub/releases/latest).
 
+Το **v1.6.23+** αναγνωρίζει και το δημόσιο εφεδρικό κλειδί υπογραφής, ώστε να μπορεί να δεχτεί ενημερώσεις αν χαθεί το κύριο. Δεν χρειάζεται πρόσθετη ρύθμιση ή υπηρεσία στα Windows.
+
 ### Απεγκατάσταση
 Τρέξε το **`Uninstall_NillyHub.bat`** — αφαιρεί καθαρά τις συντομεύσεις χωρίς να αγγίξει τα αρχεία σου.
 
@@ -67,6 +69,6 @@
 2. Publish a stable GitHub Release under `nillynp` with the asset `<prefix>-<tag>-Portable.zip` (for example `NillyShell-AI-v1.0.0-Portable.zip`). Use a tag such as `v1.0.0`, and include the expected launcher and `Install_<launcher-base>.ps1`. Drafts, pre-releases and assets without a GitHub SHA-256 digest are not indexed.
 3. Use `scripts/Publish-SuiteRelease.ps1 -Repo <download-repo> -Tag <version-tag> -Zip <portable-zip> -Notes '<release notes>'` from the reviewed checkout. The command checks the ZIP, verifies the uploaded asset against your local ZIP and signs just that package change. If the release already exists, run the same command with the original ZIP; it will verify it without replacing the release. Use `-CheckOnly` to validate without publishing. `scripts/Publish-ReleaseIndex.ps1` without package arguments can sign reviewed catalog-only changes while keeping the already signed packages.
 
-Publishing requires GitHub CLI access as `nillynp` and access to the non-exportable `NillyHub.ReleaseCatalog.v1` key in the publisher's Windows key store. Only the public key is in the repo and app. Keep the signer separate from automation with GitHub-only credentials. If the signing key is lost, plan a trusted reinstall that introduces a replacement key; existing verified catalog data doesn't stop working. The publisher PC does not need to stay online. The Hub verifies the catalog signature locally and then checks each ZIP's size and SHA-256.
+Routine publishing requires GitHub CLI access as `nillynp` and access to the non-exportable `NillyHub.ReleaseCatalog.v1` key in the publisher's Windows key store. Only public keys are in the repo and app. Keep private keys separate from automation with GitHub-only credentials. A manifest signed with the separate offline key uses `keyId: "recovery-v1"` and is accepted by Hub v1.6.23 and newer; older builds only trust the primary key. The publisher PC does not need to stay online. The Hub verifies the catalog signature locally and then checks each ZIP's size and SHA-256.
 
 The Windows UI follows the native interaction patterns documented by Ariakit for [Button](https://ariakit.com/components/button) and [Tab](https://ariakit.com/components/tab): visible keyboard focus, Enter/Space actions, and arrow-key filter navigation. No Ariakit, React, or WebView runtime is bundled; the Nilly palette remains unchanged.
