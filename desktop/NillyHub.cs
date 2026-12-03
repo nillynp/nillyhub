@@ -1955,30 +1955,202 @@ namespace NillyHub
         }
     }
 
+    // Native modal layout: the body scrolls when the work area is short, but the actions stay visible.
+    internal class HubModalDialog : Form
+    {
+        private readonly float _scale;
+        private readonly int _preferredWidth;
+        private readonly Panel _viewport, _footer;
+        private Func<int, int> _layoutBody;
+        private Button[] _buttons;
+        private bool _arranging;
+
+        protected readonly Panel Body;
+
+        protected HubModalDialog(string title, bool dark, float scale, int preferredWidth,
+            Color background, Color foreground, Color border)
+        {
+            _scale = scale;
+            _preferredWidth = preferredWidth;
+            AutoScaleMode = AutoScaleMode.None;
+            Text = title;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            StartPosition = FormStartPosition.CenterParent;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            BackColor = background;
+            ForeColor = foreground;
+            ClientSize = new Size(Px(preferredWidth), Px(320));
+            HandleCreated += delegate { Native.SetDarkTitlebar(Handle, dark); };
+
+            _viewport = new Panel { Name = "dialogViewport", Dock = DockStyle.Fill, AutoScroll = true };
+            Body = new Panel { Name = "dialogBody", TabStop = false };
+            _viewport.Controls.Add(Body);
+            _viewport.HandleCreated += delegate { Native.SetDarkScrollbars(_viewport, dark); };
+            _footer = new Panel { Name = "dialogFooter", Dock = DockStyle.Bottom };
+            _footer.Paint += delegate(object sender, PaintEventArgs args)
+            {
+                using (Pen pen = new Pen(border)) args.Graphics.DrawLine(pen, 0, 0, _footer.Width, 0);
+            };
+            Controls.Add(_viewport);
+            Controls.Add(_footer);
+            ClientSizeChanged += delegate { Arrange(); };
+        }
+
+        protected int Px(int logical) { return (int)Math.Round(logical * _scale); }
+
+        protected void SetContent(Func<int, int> layoutBody, params Button[] buttons)
+        {
+            _layoutBody = layoutBody;
+            _buttons = buttons;
+            _footer.Controls.AddRange(buttons);
+            Arrange();
+        }
+
+        protected int WrappedHeight(Control control, int width)
+        {
+            return TextRenderer.MeasureText(control.Text, control.Font,
+                new Size(Math.Max(1, width - control.Padding.Horizontal), int.MaxValue),
+                TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix).Height
+                + control.Padding.Vertical + Px(2);
+        }
+
+        protected int PlaceWrapped(Control control, int x, int y, int width, int minimumHeight)
+        {
+            int height = Math.Max(minimumHeight, WrappedHeight(control, width));
+            control.SetBounds(x, y, width, height);
+            return y + height;
+        }
+
+        protected Button DialogButton(string text, Font font, Color background, Color color, Color border)
+        {
+            Button button = new Button
+            {
+                Text = text, UseMnemonic = false, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
+                BackColor = background, ForeColor = color, Font = font
+            };
+            if (border == Color.Transparent) button.FlatAppearance.BorderSize = 0;
+            else button.FlatAppearance.BorderColor = border;
+            return button;
+        }
+
+        protected int ButtonHeight(Button button, int width)
+        {
+            return Math.Max(Px(32), WrappedHeight(button, width - Px(14)) + Px(10));
+        }
+
+        protected int ButtonWidth(Button button)
+        {
+            int textWidth = TextRenderer.MeasureText(button.Text, button.Font, Size.Empty,
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
+            return Math.Max(Px(76), textWidth + Px(22));
+        }
+
+        private int ArrangeActions(int clientWidth)
+        {
+            bool compact = clientWidth < Px(350);
+            int pad = Px(compact ? 12 : 16), gap = Px(compact ? 6 : 8);
+            int available = Math.Max(1, clientWidth - 2 * pad);
+            int y = Px(10), start = 0;
+            while (start < _buttons.Length)
+            {
+                int used = 0, rowHeight = 0, end = start;
+                while (end < _buttons.Length)
+                {
+                    Button button = _buttons[end];
+                    int width = Math.Min(available, ButtonWidth(button));
+                    if (end > start && used + gap + width > available) break;
+                    if (end > start) used += gap;
+                    used += width;
+                    button.Width = width;
+                    rowHeight = Math.Max(rowHeight, ButtonHeight(button, width));
+                    end++;
+                }
+                int x = clientWidth - pad - used;
+                for (int i = start; i < end; i++)
+                {
+                    Button button = _buttons[i];
+                    button.SetBounds(x, y, button.Width, rowHeight);
+                    x += button.Width + gap;
+                }
+                y += rowHeight + gap;
+                start = end;
+            }
+            return y + Px(2);
+        }
+
+        private void Arrange()
+        {
+            if (_arranging || _layoutBody == null || ClientSize.Width <= 0) return;
+            _arranging = true;
+            _viewport.SuspendLayout();
+            try
+            {
+                _footer.Height = ArrangeActions(ClientSize.Width);
+                // Reserve the vertical gutter even when content fits, so wrapping does not oscillate.
+                int bodyWidth = Math.Max(1, ClientSize.Width - SystemInformation.VerticalScrollBarWidth);
+                Body.Width = bodyWidth;
+                Body.Height = _layoutBody(bodyWidth);
+                _viewport.AutoScrollMinSize = new Size(0, Body.Height);
+            }
+            finally
+            {
+                _viewport.ResumeLayout(true);
+                _arranging = false;
+            }
+        }
+
+        internal void FitToWorkArea(Size workArea)
+        {
+            Size chrome = SizeFromClientSize(Size.Empty);
+            int width = Math.Max(1, Math.Min(Px(_preferredWidth), workArea.Width - chrome.Width - Px(24)));
+            int maxHeight = Math.Max(1, workArea.Height - chrome.Height - Px(24));
+            ClientSize = new Size(width, Math.Min(ClientSize.Height, maxHeight));
+            Arrange();
+            ClientSize = new Size(width, Math.Min(maxHeight, _footer.Height + Body.Height));
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            FitToWorkArea(Screen.FromControl(Owner ?? this).WorkingArea.Size);
+            if (Owner != null && StartPosition == FormStartPosition.CenterParent) CenterToParent();
+            if (CancelButton is Control) ActiveControl = (Control)CancelButton;
+            base.OnLoad(e);
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (_viewport.VerticalScroll.Visible && (keyData == Keys.PageDown || keyData == Keys.PageUp))
+            {
+                int step = Math.Max(1, _viewport.ClientSize.Height - Px(20));
+                int y = -_viewport.AutoScrollPosition.Y + (keyData == Keys.PageDown ? step : -step);
+                _viewport.AutoScrollPosition = new Point(0, Math.Max(0, y));
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+    }
+
     // ========================================================================
     // APP RESOURCE COMPARISON DIALOG (ⓘ Nilly Suite vs Windows / Heavy Apps)
     // ========================================================================
-    internal sealed class AppCompareDialog : Form
+    internal sealed class AppCompareDialog : HubModalDialog
     {
         private static readonly Font FTitle = new Font("Segoe UI", 12.5f, FontStyle.Bold);
         private static readonly Font FSub = new Font("Segoe UI", 8.8f);
         private static readonly Font FHdr = new Font("Segoe UI", 8.6f, FontStyle.Bold);
         private static readonly Font FCell = new Font("Segoe UI", 8.8f);
         private static readonly Font FBold = new Font("Segoe UI", 8.8f, FontStyle.Bold);
+        private static readonly Font FLink = new Font("Segoe UI", 7.8f, FontStyle.Underline);
+        private readonly List<Panel> _rows = new List<Panel>();
         private Bitmap _iconBmp;
 
-        public AppCompareDialog(SuiteApp app, string suiteRoot, bool dark, Action<SuiteApp> onPrimary, Action<SuiteApp> onSite)
+        public AppCompareDialog(SuiteApp app, string suiteRoot, bool dark, float scale, Action<SuiteApp> onPrimary, Action<SuiteApp> onSite)
+            : base(app.DisplayName + " — Σύγκριση Πόρων (NillyHub)", dark, scale, 640,
+                dark ? Color.FromArgb(20, 21, 25) : Color.FromArgb(245, 247, 251),
+                dark ? Color.FromArgb(240, 244, 250) : Color.FromArgb(22, 24, 30),
+                dark ? Color.FromArgb(48, 52, 62) : Color.FromArgb(214, 220, 230))
         {
-            Text = app.DisplayName + " — Σύγκριση Πόρων (NillyHub)";
-            ClientSize = new Size(640, 400);
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            StartPosition = FormStartPosition.CenterParent;
-            BackColor = dark ? Color.FromArgb(20, 21, 25) : Color.FromArgb(245, 247, 251);
-            ForeColor = dark ? Color.FromArgb(240, 244, 250) : Color.FromArgb(22, 24, 30);
-            HandleCreated += delegate { Native.SetDarkTitlebar(Handle, dark); };
-
             Color cardBg = dark ? Color.FromArgb(28, 30, 36) : Color.White;
             Color rowAlt = dark ? Color.FromArgb(24, 26, 32) : Color.FromArgb(248, 250, 253);
             Color muted = dark ? Color.FromArgb(146, 154, 170) : Color.FromArgb(95, 105, 120);
@@ -1991,22 +2163,22 @@ namespace NillyHub
             // Load real crisp icon (local -> .iconcache -> vector fallback)
             string ico = (!string.IsNullOrEmpty(app.LocalDir) && !string.IsNullOrEmpty(app.IconFile)) ? Path.Combine(app.LocalDir, app.IconFile) : "";
             if (string.IsNullOrEmpty(ico) || !File.Exists(ico)) ico = GitHubClient.GetCachedIconPath(suiteRoot, app.RepoName);
-            _iconBmp = (!string.IsNullOrEmpty(ico) && File.Exists(ico)) ? IconLoader.LoadCrispIcon(ico, 48) : null;
-            if (_iconBmp == null) _iconBmp = IconLoader.DrawPlaceholderIcon(app.Id, app.DisplayName, app.AccentColor, 48);
+            _iconBmp = (!string.IsNullOrEmpty(ico) && File.Exists(ico)) ? IconLoader.LoadCrispIcon(ico, Px(48)) : null;
+            if (_iconBmp == null) _iconBmp = IconLoader.DrawPlaceholderIcon(app.Id, app.DisplayName, app.AccentColor, Px(48));
 
-            // Header strip
-            Panel hdr = new Panel { Left = 0, Top = 0, Width = 640, Height = 76, BackColor = cardBg };
-            PictureBox pic = new PictureBox { Left = 18, Top = 14, Width = 48, Height = 48, Image = _iconBmp, SizeMode = PictureBoxSizeMode.Zoom };
-            string verSuffix = "";
+            Panel hdr = new Panel { BackColor = cardBg };
+            PictureBox pic = new PictureBox { Left = Px(18), Top = Px(14), Width = Px(48), Height = Px(48), Image = _iconBmp, SizeMode = PictureBoxSizeMode.Zoom };
+            string version = "";
             if (app.IsInstalled && app.HasUpdate && !string.IsNullOrEmpty(app.LocalVersion) && !string.IsNullOrEmpty(app.RemoteVersion))
-                verSuffix = "  ·  " + app.LocalVersion + " → " + app.RemoteVersion;
+                version = app.LocalVersion + " → " + app.RemoteVersion;
             else if (app.IsInstalled && !string.IsNullOrEmpty(app.LocalVersion))
-                verSuffix = "  ·  " + app.LocalVersion;
+                version = app.LocalVersion;
             else if (!string.IsNullOrEmpty(app.RemoteVersion))
-                verSuffix = "  ·  " + app.RemoteVersion;
-            Label lblName = new Label { Left = 78, Top = 12, Width = 540, Height = 24, Font = FTitle, ForeColor = ForeColor, Text = app.DisplayName + verSuffix + "  ·  " + app.ShortTag, UseMnemonic = false };
-            Label lblDesc = new Label { Left = 79, Top = 38, Width = 540, Height = 28, Font = FSub, ForeColor = muted, Text = app.Description, UseMnemonic = false };
-            hdr.Controls.AddRange(new Control[] { pic, lblName, lblDesc });
+                version = app.RemoteVersion;
+            Label lblName = new Label { Font = FTitle, ForeColor = ForeColor, Text = app.DisplayName, UseMnemonic = false };
+            Label lblMeta = new Label { Font = FSub, ForeColor = ForeColor, Text = version.Length == 0 ? app.ShortTag : version + "  ·  " + app.ShortTag, UseMnemonic = false };
+            Label lblDesc = new Label { Font = FSub, ForeColor = muted, Text = app.Description, UseMnemonic = false };
+            hdr.Controls.AddRange(new Control[] { pic, lblName, lblMeta, lblDesc });
 
             string replaces = !string.IsNullOrEmpty(app.Replaces) ? app.Replaces : "Βαριά εφαρμογή Windows / τρίτων";
             string dN = !string.IsNullOrEmpty(app.DiskNilly) ? app.DiskNilly : (app.IsInstalled && app.LocalExeBytes > 0 ? ("~" + Math.Max(1, app.LocalExeBytes / 1024) + " KB EXE") : "~50–90 KB Portable");
@@ -2016,73 +2188,96 @@ namespace NillyHub
             string cN = !string.IsNullOrEmpty(app.CpuGpuNilly) ? app.CpuGpuNilly : "0% idle CPU · 0% idle GPU (Native Win32)";
             string cW = !string.IsNullOrEmpty(app.CpuGpuWin) ? app.CpuGpuWin : "WinUI / WebView2 / Electron + background services";
 
-            // Comparison Table Container
-            Panel tbl = new Panel { Left = 18, Top = 90, Width = 604, Height = 244, BackColor = cardBg };
+            Panel tbl = new Panel { BackColor = cardBg };
             tbl.Paint += delegate(object s, PaintEventArgs e)
             {
                 using (Pen bp = new Pen(border)) e.Graphics.DrawRectangle(bp, 0, 0, tbl.Width - 1, tbl.Height - 1);
             };
 
-            AddRow(tbl, 0, 38, dark ? Color.FromArgb(34, 37, 45) : Color.FromArgb(234, 239, 246),
+            AddRow(tbl, dark ? Color.FromArgb(34, 37, 45) : Color.FromArgb(234, 239, 246),
                 "Μέτρηση", muted, app.DisplayName + " (Nilly Suite)", cyan, replaces, orange, FHdr, FHdr);
-            AddRow(tbl, 38, 40, cardBg, "Χώρος στον Δίσκο", ForeColor, dN, lime, dW, warn, FBold, FCell);
-            AddRow(tbl, 78, 40, rowAlt, "RAM (Ανοιχτό / Κλειστό)", ForeColor, rN, lime, rW, warn, FBold, FCell);
-            AddRow(tbl, 118, 44, cardBg, "CPU & GPU Φόρτος", ForeColor, cN, lime, cW, warn, FBold, FCell);
-            AddRow(tbl, 162, 40, rowAlt, "Παρασκήνιο (Services)", ForeColor, "0 services · 0 MB RAM όταν κλείσει", lime, "Updaters, Indexing & Telemetry 24/7", warn, FBold, FCell);
-            AddRow(tbl, 202, 40, cardBg, "Άδεια & Ιδιωτικότητα", ForeColor, "0€ MIT · 100% τοπικό · Zero Admin", lime, "Συνδρομές / Διαφημίσεις / Cloud", warn, FBold, FCell);
+            AddRow(tbl, cardBg, "Χώρος στον Δίσκο", ForeColor, dN, lime, dW, warn, FBold, FCell);
+            AddRow(tbl, rowAlt, "RAM (Ανοιχτό / Κλειστό)", ForeColor, rN, lime, rW, warn, FBold, FCell);
+            AddRow(tbl, cardBg, "CPU & GPU Φόρτος", ForeColor, cN, lime, cW, warn, FBold, FCell);
+            AddRow(tbl, rowAlt, "Παρασκήνιο (Services)", ForeColor, "0 services · 0 MB RAM όταν κλείσει", lime, "Updaters, Indexing & Telemetry 24/7", warn, FBold, FCell);
+            AddRow(tbl, cardBg, "Άδεια & Ιδιωτικότητα", ForeColor, "0€ MIT · 100% τοπικό · Zero Admin", lime, "Συνδρομές / Διαφημίσεις / Cloud", warn, FBold, FCell);
 
-            // Bottom Action Bar
-            Button btnAct = new Button
-            {
-                Left = 18, Top = 348, Width = 172, Height = 34, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
-                Font = FHdr, Text = app.IsInstalled ? ("▶ Άνοιγμα " + app.DisplayName) : ("↓ Εγκατάσταση (0€)"),
-                BackColor = app.IsInstalled ? orange : cyan, ForeColor = Color.FromArgb(14, 18, 24)
-            };
-            btnAct.FlatAppearance.BorderSize = 0;
+            Color secondary = dark ? Color.FromArgb(36, 39, 46) : Color.FromArgb(236, 240, 246);
+            Button btnAct = DialogButton(app.IsInstalled ? "▶ Άνοιγμα" : "Εγκατάσταση",
+                FHdr, app.IsInstalled ? orange : cyan, Color.FromArgb(14, 18, 24), Color.Transparent);
+            btnAct.AccessibleName = app.IsInstalled ? "Άνοιγμα " + app.DisplayName : "Εγκατάσταση " + app.DisplayName + " (0€)";
             btnAct.Click += delegate
             {
                 Close();
                 if (onPrimary != null) onPrimary(app);
             };
 
-            Button btnWeb = new Button
-            {
-                Left = 200, Top = 348, Width = 180, Height = 34, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
-                Font = FHdr, Text = "↗ Σελίδα nillygraphics.com",
-                BackColor = dark ? Color.FromArgb(36, 39, 46) : Color.FromArgb(236, 240, 246), ForeColor = ForeColor
-            };
-            btnWeb.FlatAppearance.BorderColor = border;
+            Button btnWeb = DialogButton("↗ Σελίδα", FHdr, secondary, ForeColor, border);
+            btnWeb.AccessibleName = "Σελίδα " + app.DisplayName + " στο nillygraphics.com";
             btnWeb.Click += delegate { if (onSite != null) onSite(app); };
+            Button btnTerms = DialogButton("Όροι & Άδεια (0€ MIT)", FLink, BackColor, orange, Color.Transparent);
+            btnTerms.Click += delegate { MainForm.OpenTerms(); };
+            Button btnClose = DialogButton("Κλείσιμο", FHdr, secondary, ForeColor, border);
+            btnClose.DialogResult = DialogResult.Cancel;
 
-            Label lblBrand = new Label
+            Body.Controls.AddRange(new Control[] { hdr, tbl, btnTerms });
+            SetContent(delegate(int width)
             {
-                Left = 386, Top = 356, Width = 148, Height = 20, Font = new Font("Segoe UI", 7.8f, FontStyle.Underline),
-                ForeColor = orange, TextAlign = ContentAlignment.MiddleRight, Cursor = Cursors.Hand,
-                Text = "Όροι & Άδεια (0€ MIT)"
-            };
-            lblBrand.Click += delegate { try { Process.Start(new ProcessStartInfo("https://nillygraphics.com/terms-and-conditions/el/#free-software") { UseShellExecute = true }); } catch { } };
-
-            Button btnClose = new Button
-            {
-                Left = 542, Top = 348, Width = 80, Height = 34, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
-                Font = FHdr, Text = "Κλείσιμο",
-                BackColor = dark ? Color.FromArgb(36, 39, 46) : Color.FromArgb(236, 240, 246), ForeColor = ForeColor
-            };
-            btnClose.FlatAppearance.BorderColor = border;
-            btnClose.Click += delegate { Close(); };
-
-            Controls.AddRange(new Control[] { hdr, tbl, btnAct, btnWeb, lblBrand, btnClose });
+                int pad = Px(16), left = pic.Right + Px(12);
+                int textWidth = Math.Max(1, width - left - pad);
+                int y = PlaceWrapped(lblName, left, Px(12), textWidth, Px(24));
+                if (!string.IsNullOrEmpty(lblMeta.Text)) y = PlaceWrapped(lblMeta, left, y, textWidth, Px(16));
+                y = PlaceWrapped(lblDesc, left, y + Px(3), textWidth, Px(16));
+                hdr.SetBounds(0, 0, width, Math.Max(pic.Bottom, y) + Px(12));
+                int tableWidth = Math.Max(1, width - pad * 2);
+                int tableHeight = ArrangeRows(tableWidth);
+                tbl.SetBounds(pad, hdr.Bottom + Px(12), tableWidth, tableHeight);
+                int linkWidth = Math.Min(tableWidth, ButtonWidth(btnTerms));
+                btnTerms.SetBounds(tbl.Right - linkWidth, tbl.Bottom + Px(4), linkWidth, ButtonHeight(btnTerms, linkWidth));
+                return btnTerms.Bottom + Px(4);
+            }, btnAct, btnWeb, btnClose);
             CancelButton = btnClose;
         }
 
-        private static void AddRow(Panel parent, int top, int h, Color bg, string c1, Color fg1, string c2, Color fg2, string c3, Color fg3, Font f1, Font fVal)
+        private void AddRow(Panel parent, Color bg, string c1, Color fg1, string c2, Color fg2, string c3, Color fg3, Font f1, Font fVal)
         {
-            Panel row = new Panel { Left = 1, Top = top, Width = parent.Width - 2, Height = h, BackColor = bg };
-            Label l1 = new Label { Left = 10, Top = 2, Width = 148, Height = h - 4, Font = f1, ForeColor = fg1, TextAlign = ContentAlignment.MiddleLeft, Text = c1, UseMnemonic = false };
-            Label l2 = new Label { Left = 162, Top = 2, Width = 212, Height = h - 4, Font = fVal, ForeColor = fg2, TextAlign = ContentAlignment.MiddleLeft, Text = c2, UseMnemonic = false };
-            Label l3 = new Label { Left = 380, Top = 2, Width = 214, Height = h - 4, Font = fVal, ForeColor = fg3, TextAlign = ContentAlignment.MiddleLeft, Text = c3, UseMnemonic = false };
+            Panel row = new Panel { BackColor = bg };
+            Label l1 = new Label { Font = f1, ForeColor = fg1, TextAlign = ContentAlignment.MiddleLeft, Text = c1, UseMnemonic = false };
+            Label l2 = new Label { Font = fVal, ForeColor = fg2, TextAlign = ContentAlignment.MiddleLeft, Text = c2, UseMnemonic = false };
+            Label l3 = new Label { Font = fVal, ForeColor = fg3, TextAlign = ContentAlignment.MiddleLeft, Text = c3, UseMnemonic = false };
             row.Controls.AddRange(new Control[] { l1, l2, l3 });
             parent.Controls.Add(row);
+            _rows.Add(row);
+        }
+
+        private int ArrangeRows(int width)
+        {
+            int rowWidth = Math.Max(1, width - 2), pad = Px(10), gap = Px(12), top = 1;
+            bool compact = rowWidth < Px(470);
+            int labelWidth = compact ? 0 : rowWidth / 4;
+            int left = pad + (compact ? 0 : labelWidth + gap);
+            int available = Math.Max(2, rowWidth - pad - left - gap);
+            int col = available / 2;
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                Panel row = _rows[i];
+                Control metric = row.Controls[0], nilly = row.Controls[1], windows = row.Controls[2];
+                metric.Visible = !compact || i > 0;
+                int y = Px(6);
+                if (compact && i > 0)
+                    y = PlaceWrapped(metric, pad, y, Math.Max(1, rowWidth - pad * 2), Px(16)) + Px(2);
+                int height = Math.Max(Px(22), Math.Max(WrappedHeight(nilly, col), WrappedHeight(windows, available - col)));
+                if (!compact)
+                {
+                    height = Math.Max(height, WrappedHeight(metric, labelWidth));
+                    metric.SetBounds(pad, y, labelWidth, height);
+                }
+                nilly.SetBounds(left, y, col, height);
+                windows.SetBounds(left + col + gap, y, available - col, height);
+                row.SetBounds(1, top, rowWidth, y + height + Px(6));
+                top = row.Bottom;
+            }
+            return top + 1;
         }
 
         protected override void Dispose(bool disposing)
@@ -2095,40 +2290,30 @@ namespace NillyHub
     // ========================================================================
     // WINDOWS DEFAULT APPS AND CLIPBOARD SETTINGS
     // ========================================================================
-    internal sealed class WindowsSwitchDialog : Form
+    internal sealed class WindowsSwitchDialog : HubModalDialog
     {
         private static readonly Font DlgFont = new Font("Segoe UI", 9f);
+        private static readonly Font DlgBold = new Font("Segoe UI", 9f, FontStyle.Bold);
 
-        public WindowsSwitchDialog(bool dark, string suiteRoot)
+        public WindowsSwitchDialog(bool dark, string suiteRoot, float scale)
+            : base("NillyHub — Ρυθμίσεις Windows & Ασφαλής Αφαίρεση Bloat", dark, scale, 510,
+                dark ? Color.FromArgb(24, 25, 30) : Color.White, dark ? Color.White : Color.Black,
+                dark ? Color.FromArgb(62, 68, 80) : Color.FromArgb(204, 210, 220))
         {
-            Text = "NillyHub — Ρυθμίσεις Windows & Ασφαλής Αφαίρεση Bloat";
-            ClientSize = new Size(510, 198);
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            StartPosition = FormStartPosition.CenterParent;
-            Font = DlgFont;
-            BackColor = dark ? Color.FromArgb(24, 25, 30) : Color.White;
-            ForeColor = dark ? Color.White : Color.Black;
-            HandleCreated += delegate { Native.SetDarkTitlebar(Handle, dark); };
-
+            Color secondary = dark ? Color.FromArgb(38, 42, 50) : Color.FromArgb(240, 243, 248);
+            Color buttonFg = dark ? Color.FromArgb(240, 244, 250) : Color.FromArgb(22, 24, 30);
+            Color border = dark ? Color.FromArgb(62, 68, 80) : Color.FromArgb(204, 210, 220);
             Label guide = new Label
             {
-                Left = 20, Top = 16, Width = 470, Height = 58, UseMnemonic = false,
+                Font = DlgFont, UseMnemonic = false,
                 Text = "1) Όρισε τα εργαλεία της Nilly Suite ως προεπιλογές Windows.\r\n2) Προαιρετικά άνοιξε το NillyUninstall Pro για 100% ασφαλή αφαίρεση βαριών Windows 11 Bloat Apps (1-κλικ επαναφορά από Microsoft Store)."
             };
-            Button defaults = SettingsButton("Προεπιλογές Windows", "ms-settings:defaultapps", 20, 86, 228, dark);
-            Button clipboard = SettingsButton("Πρόχειρο & Συγχρονισμός", "ms-settings:clipboard", 262, 86, 228, dark);
-            Button bloat = new Button
-            {
-                Text = "✕ Ασφαλής Αφαίρεση Windows 11 Bloat (NillyUninstall Pro)",
-                Left = 20, Top = 132, Width = 470, Height = 36,
-                FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, UseMnemonic = false,
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                BackColor = Color.FromArgb(252, 150, 31),
-                ForeColor = Color.FromArgb(14, 18, 24)
-            };
-            bloat.FlatAppearance.BorderSize = 0;
+            Button defaults = DialogButton("Προεπιλογές Windows", DlgFont, secondary, buttonFg, border);
+            Button clipboard = DialogButton("Πρόχειρο & Συγχρονισμός", DlgFont, secondary, buttonFg, border);
+            defaults.Click += delegate { OpenSettings("ms-settings:defaultapps"); };
+            clipboard.Click += delegate { OpenSettings("ms-settings:clipboard"); };
+            Button bloat = DialogButton("✕ Ασφαλής Αφαίρεση Windows 11 Bloat (NillyUninstall Pro)", DlgBold,
+                Color.FromArgb(252, 150, 31), Color.FromArgb(14, 18, 24), Color.Transparent);
             bloat.Click += delegate
             {
                 string exe = Path.Combine(suiteRoot ?? "", @"NillyUninstallPro\NillyUninstallPro.exe");
@@ -2147,25 +2332,124 @@ namespace NillyHub
                     MessageBox.Show(this, "Εγκατάστησε πρώτα το «NillyUninstall Pro» από το NillyHub με 1 κλικ!", "NillyHub", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
             };
-            Controls.AddRange(new Control[] { guide, defaults, clipboard, bloat });
+            Button close = DialogButton("Κλείσιμο", DlgFont, secondary, buttonFg, border);
+            close.DialogResult = DialogResult.Cancel;
+            Body.Controls.AddRange(new Control[] { guide, defaults, clipboard, bloat });
+            SetContent(delegate(int width)
+            {
+                int pad = Px(16), gap = Px(8), available = Math.Max(1, width - pad * 2);
+                int y = PlaceWrapped(guide, pad, pad, available, Px(32)) + Px(12);
+                if (available >= Px(360))
+                {
+                    int slot = (available - gap) / 2;
+                    int height = Math.Max(ButtonHeight(defaults, slot), ButtonHeight(clipboard, available - slot - gap));
+                    defaults.SetBounds(pad, y, slot, height);
+                    clipboard.SetBounds(pad + slot + gap, y, available - slot - gap, height);
+                }
+                else
+                {
+                    defaults.SetBounds(pad, y, available, ButtonHeight(defaults, available));
+                    clipboard.SetBounds(pad, defaults.Bottom + gap, available, ButtonHeight(clipboard, available));
+                }
+                bloat.SetBounds(pad, clipboard.Bottom + gap, available, ButtonHeight(bloat, available));
+                return bloat.Bottom + Px(12);
+            }, close);
+            CancelButton = close;
         }
 
-        private static Button SettingsButton(string label, string page, int left, int top, int width, bool dark)
+        private void OpenSettings(string page)
         {
-            Button button = new Button
+            try { Process.Start(new ProcessStartInfo(page) { UseShellExecute = true }); }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "NillyHub"); }
+        }
+    }
+
+    internal sealed class SuiteInstallDialog : HubModalDialog
+    {
+        private static readonly Font FTitle = new Font("Segoe UI", 10.5f, FontStyle.Bold);
+        private static readonly Font FTrust = new Font("Segoe UI", 8.3f, FontStyle.Bold);
+        private static readonly Font FInfo = new Font("Segoe UI", 8.6f);
+        private static readonly Font FAction = new Font("Segoe UI", 9f);
+        private static readonly Font FBold = new Font("Segoe UI", 9f, FontStyle.Bold);
+        private readonly CheckBox _install, _windows;
+
+        public bool InstallSuite { get { return _install.Checked; } }
+        public bool OpenWindowsSettings { get { return _windows.Checked; } }
+
+        public SuiteInstallDialog(bool dark, float scale, string suiteSize, int pending)
+            : base("Όλη η NillyGraphics Suite & Ασφαλής Αντικατάσταση Windows", dark, scale, 510,
+                dark ? Color.FromArgb(22, 24, 29) : Color.FromArgb(245, 247, 250),
+                dark ? Color.FromArgb(242, 244, 248) : Color.FromArgb(22, 24, 30),
+                dark ? Color.FromArgb(54, 58, 68) : Color.FromArgb(212, 218, 228))
+        {
+            Color card = dark ? Color.FromArgb(30, 33, 40) : Color.White;
+            Color muted = dark ? Color.FromArgb(156, 164, 178) : Color.FromArgb(88, 98, 114);
+            Color green = dark ? Color.FromArgb(166, 226, 46) : Color.FromArgb(24, 128, 36);
+            Color orange = Color.FromArgb(252, 150, 31);
+            Color border = dark ? Color.FromArgb(54, 58, 68) : Color.FromArgb(212, 218, 228);
+
+            Label title = new Label
             {
-                Text = label, Left = left, Top = top, Width = width, Height = 34, UseMnemonic = false,
-                FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
-                BackColor = dark ? Color.FromArgb(38, 42, 50) : Color.FromArgb(240, 243, 248),
-                ForeColor = dark ? Color.FromArgb(240, 244, 250) : Color.FromArgb(22, 24, 30)
+                UseMnemonic = false, Font = FTitle,
+                Text = "⇄  Όλη η NillyGraphics Suite αντί για τα βαριά Windows Defaults"
             };
-            button.FlatAppearance.BorderColor = dark ? Color.FromArgb(62, 68, 80) : Color.FromArgb(204, 210, 220);
-            button.Click += delegate
+            Label trust = new Label
             {
-                try { Process.Start(new ProcessStartInfo(page) { UseShellExecute = true }); }
-                catch (Exception ex) { MessageBox.Show(ex.Message, "NillyHub"); }
+                UseMnemonic = false, Font = FTrust, ForeColor = green,
+                BackColor = dark ? Color.FromArgb(24, 44, 28) : Color.FromArgb(232, 248, 236),
+                Padding = new Padding(Px(8), Px(4), Px(8), Px(4)), TextAlign = ContentAlignment.MiddleCenter,
+                Text = "✓ 100% Ασφαλές  ·  Zero Admin  ·  SHA-256 Επαλήθευση  ·  100% Αναστρέψιμο"
             };
-            return button;
+            Label info = new Label
+            {
+                UseMnemonic = false, BackColor = card, ForeColor = muted, Font = FInfo,
+                Padding = new Padding(Px(10), Px(8), Px(10), Px(8)),
+                Text = "• Εγκαθιστά όλη τη σουίτα (~" + suiteSize + " σύνολο αντί ~6 GB, 0€ MIT, 0 MB background RAM).\r\n" +
+                       "• Αντικαθιστά με ασφάλεια τα βαριά Windows Defaults (Photos, Paint, Notepad, Calculator, " +
+                       "Media Player, Snipping Tool, Explorer, Task Manager, Search, Clipboard & Uninstaller).\r\n" +
+                       "• Κρατάει όλους τους codecs & τα προσωπικά σου αρχεία — επαναφορά όποτε θες από Microsoft Store."
+            };
+            _install = new CheckBox
+            {
+                Font = FBold, UseMnemonic = false, Checked = pending > 0, Enabled = pending > 0,
+                Text = pending > 0 ? "Λήψη / Ενημέρωση " + pending + " εργαλείων της Nilly Suite (SHA-256)" :
+                    "✓ Όλα τα εργαλεία της Nilly Suite είναι ήδη εγκατεστημένα & ενημερωμένα"
+            };
+            _windows = new CheckBox
+            {
+                Font = FBold, UseMnemonic = false, ForeColor = green, Checked = true,
+                Text = "Ασφαλής Αντικατάσταση Windows Defaults (άνοιγμα οδηγού επιβεβαίωσης)"
+            };
+            Button cancel = DialogButton("Άκυρο", FAction, card, ForeColor, border);
+            cancel.DialogResult = DialogResult.Cancel;
+            Button go = DialogButton(pending > 0 ? "⇄ Εγκατάσταση & Defaults" : "⇄ Αντικατάσταση Windows",
+                FBold, orange, Color.FromArgb(14, 18, 24), Color.Transparent);
+            go.Click += delegate
+            {
+                if (!_install.Checked && !_windows.Checked)
+                {
+                    MessageBox.Show(this, "Επίλεξε τουλάχιστον μία ενέργεια.", "NillyHub", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                DialogResult = DialogResult.OK;
+            };
+            Body.Controls.AddRange(new Control[] { title, trust, info, _install, _windows });
+            SetContent(delegate(int width)
+            {
+                int pad = Px(16), gap = Px(8), available = Math.Max(1, width - pad * 2);
+                int y = PlaceWrapped(title, pad, pad, available, Px(24)) + gap;
+                y = PlaceWrapped(trust, pad, y, available, Px(26)) + gap;
+                y = PlaceWrapped(info, pad, y, available, Px(40)) + gap;
+                foreach (CheckBox option in new[] { _install, _windows })
+                {
+                    int height = Math.Max(Px(26), WrappedHeight(option, available - Px(24)) + Px(4));
+                    option.SetBounds(pad, y, available, height);
+                    y += height + Px(4);
+                }
+                return y + gap;
+            }, cancel, go);
+            AcceptButton = go;
+            CancelButton = cancel;
         }
     }
 
@@ -2588,7 +2872,7 @@ namespace NillyHub
             _lblStatus.SetBounds(pad, y, Math.Max(1, right - pad), h);
         }
 
-        private static void OpenTerms()
+        internal static void OpenTerms()
         {
             try { Process.Start(new ProcessStartInfo("https://nillygraphics.com/terms-and-conditions/el/#free-software") { UseShellExecute = true }); }
             catch { }
@@ -2900,7 +3184,7 @@ namespace NillyHub
 
         private void OnShowAppInfo(SuiteApp app)
         {
-            using (AppCompareDialog dlg = new AppCompareDialog(app, _suiteRoot, _dark,
+            using (AppCompareDialog dlg = new AppCompareDialog(app, _suiteRoot, _dark, _uiScale,
                 delegate(SuiteApp a)
                 {
                     if (a.IsInstalled) OnLaunchApp(a);
@@ -2918,7 +3202,7 @@ namespace NillyHub
 
         private void OpenWindowsSwitchWizard()
         {
-            using (WindowsSwitchDialog dialog = new WindowsSwitchDialog(_dark, _suiteRoot))
+            using (WindowsSwitchDialog dialog = new WindowsSwitchDialog(_dark, _suiteRoot, _uiScale))
                 dialog.ShowDialog(this);
         }
 
@@ -3247,109 +3531,12 @@ namespace NillyHub
                     queue.Add(a);
             }
 
-            bool doInstallSuite = (queue.Count > 0);
-            bool doOpenWinSwap = true;
-
-            using (Form dlg = new Form())
+            bool doInstallSuite, doOpenWinSwap;
+            using (SuiteInstallDialog dlg = new SuiteInstallDialog(_dark, _uiScale, _suiteSizeLabel, queue.Count))
             {
-                dlg.Text = "Όλη η NillyGraphics Suite & Ασφαλής Αντικατάσταση Windows";
-                dlg.ClientSize = new Size(510, 304);
-                dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
-                dlg.StartPosition = FormStartPosition.CenterParent;
-                dlg.MaximizeBox = false;
-                dlg.MinimizeBox = false;
-
-                Color bg = _dark ? Color.FromArgb(22, 24, 29) : Color.FromArgb(245, 247, 250);
-                Color card = _dark ? Color.FromArgb(30, 33, 40) : Color.White;
-                Color fg = _dark ? Color.FromArgb(242, 244, 248) : Color.FromArgb(22, 24, 30);
-                Color muted = _dark ? Color.FromArgb(156, 164, 178) : Color.FromArgb(88, 98, 114);
-                Color green = _dark ? Color.FromArgb(166, 226, 46) : Color.FromArgb(24, 128, 36);
-                Color orange = Color.FromArgb(252, 150, 31);
-                Color border = _dark ? Color.FromArgb(54, 58, 68) : Color.FromArgb(212, 218, 228);
-
-                dlg.BackColor = bg;
-                dlg.ForeColor = fg;
-                Native.SetDarkTitlebar(dlg.Handle, _dark);
-
-                Label lTitle = new Label
-                {
-                    Left = 18, Top = 14, Width = 474, Height = 24, UseMnemonic = false,
-                    Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), ForeColor = fg,
-                    Text = "⇄  Όλη η NillyGraphics Suite αντί για τα βαριά Windows Defaults"
-                };
-
-                Label lTrust = new Label
-                {
-                    Left = 18, Top = 42, Width = 474, Height = 26, UseMnemonic = false,
-                    BackColor = _dark ? Color.FromArgb(24, 44, 28) : Color.FromArgb(232, 248, 236),
-                    ForeColor = green, Font = new Font("Segoe UI", 8.3f, FontStyle.Bold),
-                    TextAlign = ContentAlignment.MiddleCenter,
-                    Text = "✓ 100% Ασφαλές  ·  Zero Admin  ·  SHA-256 Επαλήθευση  ·  100% Αναστρέψιμο"
-                };
-
-                Label lInfo = new Label
-                {
-                    Left = 18, Top = 76, Width = 474, Height = 92, UseMnemonic = false,
-                    BackColor = card, ForeColor = muted, Font = new Font("Segoe UI", 8.6f),
-                    Padding = new Padding(10, 8, 10, 8),
-                    Text = "• Εγκαθιστά όλη τη σουίτα (~" + _suiteSizeLabel + " σύνολο αντί ~6 GB, 0€ MIT, 0 MB background RAM).\r\n" +
-                           "• Αντικαθιστά με ασφάλεια τα βαριά Windows Defaults (Photos, Paint, Notepad, Calculator,\r\n" +
-                           "  Media Player, Snipping Tool, Explorer, Task Manager, Search, Clipboard & Uninstaller).\r\n" +
-                           "• Κρατάει όλους τους codecs & τα προσωπικά σου αρχεία — επαναφορά όποτε θες από Microsoft Store."
-                };
-
-                CheckBox chkInstall = new CheckBox
-                {
-                    Left = 18, Top = 180, Width = 474, Height = 24, UseMnemonic = false,
-                    Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = fg,
-                    Checked = (queue.Count > 0), Enabled = (queue.Count > 0),
-                    Text = queue.Count > 0
-                        ? ("Λήψη / Ενημέρωση " + queue.Count + " εργαλείων της Nilly Suite (SHA-256)")
-                        : "✓ Όλα τα εργαλεία της Nilly Suite είναι ήδη εγκατεστημένα & ενημερωμένα"
-                };
-
-                CheckBox chkSwap = new CheckBox
-                {
-                    Left = 18, Top = 208, Width = 474, Height = 24, UseMnemonic = false,
-                    Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = green,
-                    Checked = true,
-                    Text = "Ασφαλής Αντικατάσταση Windows Defaults (άνοιγμα οδηγού επιβεβαίωσης)"
-                };
-
-                Button btnCancel = new Button
-                {
-                    Left = 214, Top = 254, Width = 96, Height = 32, FlatStyle = FlatStyle.Flat,
-                    BackColor = card, ForeColor = fg, Font = new Font("Segoe UI", 9f),
-                    Text = "Άκυρο", DialogResult = DialogResult.Cancel, Cursor = Cursors.Hand
-                };
-                btnCancel.FlatAppearance.BorderColor = border;
-
-                Button btnGo = new Button
-                {
-                    Left = 318, Top = 254, Width = 174, Height = 32, FlatStyle = FlatStyle.Flat,
-                    BackColor = orange, ForeColor = Color.FromArgb(14, 18, 24),
-                    Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                    Text = queue.Count > 0 ? "⇄ Εγκατάσταση & Defaults" : "⇄ Αντικατάσταση Windows",
-                    Cursor = Cursors.Hand
-                };
-                btnGo.FlatAppearance.BorderSize = 0;
-                btnGo.Click += delegate
-                {
-                    if (!chkInstall.Checked && !chkSwap.Checked)
-                    {
-                        MessageBox.Show(dlg, "Επίλεξε τουλάχιστον μία ενέργεια.", "NillyHub", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                        return;
-                    }
-                    doInstallSuite = chkInstall.Checked && queue.Count > 0;
-                    doOpenWinSwap = chkSwap.Checked;
-                    dlg.DialogResult = DialogResult.OK;
-                    dlg.Close();
-                };
-
-                dlg.Controls.AddRange(new Control[] { lTitle, lTrust, lInfo, chkInstall, chkSwap, btnCancel, btnGo });
-                dlg.AcceptButton = btnGo;
-                dlg.CancelButton = btnCancel;
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                doInstallSuite = dlg.InstallSuite;
+                doOpenWinSwap = dlg.OpenWindowsSettings;
             }
 
             if (!doInstallSuite)

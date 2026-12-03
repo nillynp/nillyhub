@@ -25,6 +25,7 @@ namespace NillyHub
             using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) systemDpi = (int)Math.Round(g.DpiX);
             int failures = 0;
             int cases = 0;
+            int dialogCases = 0;
             foreach (int dpi in baseline ? new[] { 96 } : new[] { 96, 120, 144, 192 })
             {
                 ConstructorInfo scaled = typeof(MainForm).GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
@@ -115,13 +116,142 @@ namespace NillyHub
                                 if (!first.Visible || empty == null || empty.Visible)
                                     failures += Fail(dpi + "dpi", "clearing search did not restore the cards");
                             }
+                            failures += CheckDialogs(form, search, dpi, systemDpi, previews, ref dialogCases);
                         }
                         form.Close();
                     }
                 }
             }
-            Console.WriteLine("LAYOUT_CASES=" + cases + " FAILURES=" + failures);
+            Console.WriteLine("LAYOUT_CASES=" + cases + " DIALOG_CASES=" + dialogCases + " FAILURES=" + failures);
             return failures == 0 ? 0 : 1;
+        }
+
+        private static int CheckDialogs(MainForm owner, Control opener, int dpi, int systemDpi, string previews, ref int cases)
+        {
+            int failures = 0;
+            float scale = dpi / 96f;
+            string suiteRoot = SuiteCatalog.DetectSuiteRoot();
+            SuiteApp example = SuiteCatalog.BuildBundledCatalog().Find(a => a.Id == "nillyuninstall");
+            example.HasUpdate = true;
+            example.LocalVersion = "v26.12.345";
+            example.RemoteVersion = "v27.10.999";
+            foreach (bool dark in new[] { true, false })
+            {
+                example.IsInstalled = dark; // Exercise both the longer install action and the open action.
+                foreach (Size work in new[] { new Size(800, 640), new Size(500, 300), new Size(344, 225) })
+                {
+                    // This is a dialog-only test: callbacks never install software or launch Settings.
+                    using (HubModalDialog compare = new AppCompareDialog(example, suiteRoot, dark, scale, null, null))
+                    using (HubModalDialog windows = new WindowsSwitchDialog(dark, suiteRoot, scale))
+                    using (SuiteInstallDialog install = new SuiteInstallDialog(dark, scale, "1,24 MB", 19))
+                    using (SuiteInstallDialog current = new SuiteInstallDialog(dark, scale, "1,24 MB", 0))
+                    {
+                        foreach (HubModalDialog dialog in new[] { compare, windows, install, current })
+                        {
+                            string id = dialog == compare ? "compare" : dialog == windows ? "windows" : dialog == install ? "suite" : "suite-current";
+                            string scenario = id + " / " + dpi + "dpi / " + work.Width + "x" + work.Height + " / dark=" + dark;
+                            string preview = previews != null && dpi == systemDpi && dark && dialog != current ?
+                                Path.Combine(previews, id + "-" + work.Width + ".png") : null;
+                            using (ScaledFonts fonts = new ScaledFonts())
+                            {
+                                if (dpi != systemDpi) fonts.Apply(dialog, (float)dpi / systemDpi);
+                                Size scaledWork = new Size((int)Math.Round(work.Width * scale), (int)Math.Round(work.Height * scale));
+                                failures += CheckModal(owner, opener, dialog, scaledWork, scenario, preview,
+                                    work.Width == 344 ? (int)Math.Round(104 * scale) : 0,
+                                    dialog == install && work.Width == 800);
+                            }
+                            cases++;
+                        }
+                    }
+                }
+            }
+            return failures;
+        }
+
+        private static int CheckModal(Form owner, Control opener, HubModalDialog dialog, Size work, string scenario,
+            string preview, int minScrollableHeight, bool confirm)
+        {
+            int errors = 0;
+            opener.Focus();
+            dialog.Shown += delegate
+            {
+                dialog.BeginInvoke((Action)delegate
+                {
+                    try
+                    {
+                        dialog.FitToWorkArea(work);
+                        Panel viewport = (Panel)dialog.Controls["dialogViewport"];
+                        Panel body = (Panel)viewport.Controls["dialogBody"];
+                        Panel footer = (Panel)dialog.Controls["dialogFooter"];
+                        errors += CheckGroup(dialog, "dialog", scenario);
+                        errors += CheckTextBounds(body, scenario);
+                        errors += CheckTextBounds(footer, scenario);
+                        if (dialog.Width > work.Width || dialog.Height > work.Height || viewport.ClientSize.Height <= 0 ||
+                            viewport.HorizontalScroll.Visible || body.Width > viewport.ClientSize.Width)
+                            errors += Fail(scenario, "dialog or scrollable body exceeds work area");
+                        if (!((Control)dialog.CancelButton).Focused)
+                            errors += Fail(scenario, "initial focus is not on Close/Cancel");
+                        if (dialog is SuiteInstallDialog)
+                        {
+                            SuiteInstallDialog suite = (SuiteInstallDialog)dialog;
+                            bool expectInstall = !scenario.StartsWith("suite-current", StringComparison.Ordinal);
+                            if (!suite.OpenWindowsSettings || suite.InstallSuite != expectInstall)
+                                errors += Fail(scenario, "suite option defaults changed");
+                        }
+                        if (minScrollableHeight > 0 && (!viewport.VerticalScroll.Visible || viewport.ClientSize.Height < minScrollableHeight))
+                            errors += Fail(scenario, "short viewport needs vertical scrolling and enough room to read (" +
+                                viewport.ClientSize.Height + "px available, " + minScrollableHeight + "px expected)");
+                        if (preview != null) Capture(dialog, preview);
+                        if (viewport.VerticalScroll.Visible)
+                        {
+                            Rectangle pinned = footer.Bounds;
+                            MethodInfo key = typeof(HubModalDialog).GetMethod("ProcessCmdKey", Fields);
+                            key.Invoke(dialog, new object[] { new Message(), Keys.PageDown });
+                            if (viewport.AutoScrollPosition.Y >= 0 || footer.Bounds != pinned)
+                                errors += Fail(scenario, "Page Down did not scroll the body independently");
+                            if (preview != null) Capture(dialog, Path.ChangeExtension(preview, ".scrolled.png"));
+                            key.Invoke(dialog, new object[] { new Message(), Keys.PageUp });
+                            if (viewport.AutoScrollPosition.Y != 0)
+                                errors += Fail(scenario, "Page Up did not return to top");
+                        }
+                        if (confirm) dialog.AcceptButton.PerformClick();
+                        else typeof(Form).GetMethod("ProcessDialogKey", Fields).Invoke(dialog, new object[] { Keys.Escape });
+                    }
+                    catch (Exception ex) { errors += Fail(scenario, ex.ToString()); }
+                    if (dialog.DialogResult == DialogResult.None)
+                    {
+                        errors += Fail(scenario, "dialog did not respond to confirm or Escape");
+                        dialog.DialogResult = DialogResult.Cancel;
+                    }
+                });
+            };
+            if (dialog.ShowDialog(owner) != (confirm ? DialogResult.OK : DialogResult.Cancel))
+                errors += Fail(scenario, "unexpected modal result");
+            Application.DoEvents();
+            if (!opener.Focused) errors += Fail(scenario, "focus did not return to the opener");
+            return errors;
+        }
+
+        private static int CheckTextBounds(Control parent, string scenario)
+        {
+            int errors = CheckGroup(parent, parent.Name.Length > 0 ? parent.Name : parent.GetType().Name, scenario);
+            foreach (Control child in parent.Controls)
+            {
+                if (!child.Visible) continue;
+                if ((child is Label || child is ButtonBase) && child.Text.Length != 0)
+                {
+                    int inset = 0;
+                    if (child is CheckBox) inset = Math.Max(14, (int)Math.Round(child.Font.Height * 1.4));
+                    else if (child is Button) inset = Math.Max(12, child.Font.Height);
+                    Size text = TextRenderer.MeasureText(child.Text, child.Font,
+                        new Size(Math.Max(1, child.Width - child.Padding.Horizontal - inset), int.MaxValue),
+                        TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix);
+                    if (text.Height > child.Height - child.Padding.Vertical)
+                        errors += Fail(scenario, "wrapped text is too tall: " + Display(child));
+                }
+                if (child.HasChildren) errors += CheckTextBounds(child, scenario);
+            }
+            return errors;
         }
 
         private static void ApplyUpdate(MainForm form, bool visible)

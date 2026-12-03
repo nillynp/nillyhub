@@ -175,6 +175,7 @@
 - Group search, filters and actions using the interaction patterns in [Ariakit Toolbar](https://ariakit.com/components/toolbar), [Tab](https://ariakit.com/components/tab) and [Menu](https://ariakit.com/components/menu). Measure button labels and reserve a usable search width; never overlap the brand to fit an action.
 - On compact widths keep Sync, appearance and search visible. Place suite actions and Windows settings under the keyboard-accessible `⋯` menu and return focus to its button on close.
 - Reserve space for the status and the Hub update action before displaying secondary footer links. Center card columns using their real margins and leave a stable scrollbar gutter.
+- Use [Ariakit's scrollable Dialog example](https://ariakit.com/examples/dialog-backdrop-scrollable) as a reference: fit modals to the screen, wrap their text, and scroll the body without moving the confirmation and close buttons. On narrow screens, place each comparison metric above its two values.
 - Use the existing native WinForms controls and Nilly colors. Do not add a web runtime or dependencies.
 
 ---
