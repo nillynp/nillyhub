@@ -31,8 +31,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("NillyHub")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Nilly graphics (Sotiris Christos) — https://nillygraphics.com/")]
 [assembly: AssemblyTrademark("Nilly graphics / Nillygraphics — Sotiris Christos")]
-[assembly: AssemblyVersion("1.6.24.0")]
-[assembly: AssemblyFileVersion("1.6.24.0")]
+[assembly: AssemblyVersion("1.6.25.0")]
+[assembly: AssemblyFileVersion("1.6.25.0")]
 
 namespace NillyHub
 {
@@ -1647,7 +1647,7 @@ namespace NillyHub
             AccessibleDescription = AppSubtitle() + ". " + TileStatus() + " " +
                 (CanUseAction(0) ? (App.IsInstalled ? "Enter για άνοιγμα. " : "Enter για εγκατάσταση. ") : "") +
                 "Shift+F10 για ενέργειες.";
-            if (_tip != null) _tip.SetToolTip(this, TileTooltip());
+            if (_tip != null) _tip.SetToolTip(this, null);
             EnsureIconLoaded();
             Invalidate();
         }
@@ -1667,11 +1667,6 @@ namespace NillyHub
             if (App.Busy) return "Σε εξέλιξη.";
             if (App.IsInstalled) return App.HasUpdate ? "Διαθέσιμη ενημέρωση." : "Εγκατεστημένο.";
             return App.FoundOnGitHub ? "Διαθέσιμο για εγκατάσταση." : "Δεν υπάρχει διαθέσιμη εγκατάσταση.";
-        }
-
-        private string TileTooltip()
-        {
-            return App.DisplayName + "\r\n" + AppSubtitle() + "\r\n" + TileStatus();
         }
 
         private void EnsureIconLoaded()
@@ -1855,7 +1850,11 @@ namespace NillyHub
             if (bi != _lastTipZone && _tip != null)
             {
                 _lastTipZone = bi;
-                if (bi < 0) _tip.SetToolTip(this, TileTooltip());
+                if (bi < 0)
+                {
+                    _tip.SetToolTip(this, null);
+                    _tip.Hide(this);
+                }
                 else if (!CanUseAction(bi))
                     _tip.SetToolTip(this, App.Busy || bi == 0 ? TileStatus() :
                         bi == 2 ? "Ο φάκελος είναι διαθέσιμος μετά την εγκατάσταση." :
@@ -1878,6 +1877,7 @@ namespace NillyHub
         protected override void OnMouseLeave(EventArgs e)
         {
             _tileHover = false; _hoverIconIdx = -1; _lastTipZone = -99;
+            if (_tip != null) { _tip.SetToolTip(this, null); _tip.Hide(this); }
             Cursor = Cursors.Default;
             Invalidate();
             base.OnMouseLeave(e);
