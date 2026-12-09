@@ -31,8 +31,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("NillyHub")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Nilly graphics (Sotiris Christos) — https://nillygraphics.com/")]
 [assembly: AssemblyTrademark("Nilly graphics / Nillygraphics — Sotiris Christos")]
-[assembly: AssemblyVersion("1.6.26.0")]
-[assembly: AssemblyFileVersion("1.6.26.0")]
+[assembly: AssemblyVersion("1.6.27.0")]
+[assembly: AssemblyFileVersion("1.6.27.0")]
 
 namespace NillyHub
 {
@@ -554,8 +554,8 @@ namespace NillyHub
     internal static class GitHubClient
     {
         public const string OWNER = "nillynp";
-        private const string ReleaseKeyModulus = "vi4UoQ+xnW2A3Y0ccSes0iqlc34NRG+xlWQLUPSyeQz1SORMvFh1xe/fdGomP/UiYcXqQaqh7WbdvwKRSogkqHoumoTB/+QFOJHlY9RFbrgjGVe1tX+i9c0ERhLQceJn9tVpL7jqo4jkO3B3Awy1/hII24QC0KPeLI7GOzRx7T7rYJIh2sZRXDDdIYWbJXIugKCGCOmX0K7Zl+ALZLuMuxrwElpBcl2RpSdjIOnSWAOYeuLHN6Tyz34BlgDC+8dQ+6Buup3j2ac4Nn+cX8beKz5t2cwWINo53NtklFO8NBI2m8QiYAjfPoi9V5o8sN1tCtBiFy2oE5zyzNfr4CjoOPugcL38OmlEn2tILg06VSghuZ8iNAU6juSsuX/d+XITYnDIChIiHAYcDrrsmm28gS9zfv7NHbG2IBpK2RWzJAdOWDoUeIDWS9/kJkxWdHvVdsOu3ObIXMiG745VjK4BB5VHWOQi3oDxFah8LX0x060ajopxwNRuyBxY5mbnuzgx";
-        private const string RecoveryReleaseKeyModulus = "51lkKN408gAnkTJnawRGOulEuaJxpDkl+g6IHY3ALRQpWOFg99Gow9rJoWq4GgncDpZtAE157nzrrOb269AxIp+IAUqrhEQkko01vglN1xBrwICWTIbySxvn557831zXCv9B7BZ2j1NmiwtII/tyKJK3wjQsMFx+ckWLzhRlB1vDHmY0aCRKti/5ciXItBzs9Yn2HEi/8XSL8YIWsCQu7OJEvhgUnDHzC8tmp/NZ3mqFlG75zVrIkEWaNw7I66/ySuhaJPRySPu+a+QIWiTOHU/PupwqbfSGVvrpYoCO1AYEWxbfyy+68QZ09ZJ+JDtxqqdTZiqoT7gOwMOkTX6zMB0hc92G7gwnmhwWKpP9aSwnVbfY8+4D2YhWa1uXiTdD5Cmv8SWqxExO/udrG3sjBdMx+etIPMTe7+cmf9C8oj0gdA3kenwMC5IRQlVWFvAR5V2noGoumvCuOqgxUv9KUpr4NTOt5xUK8gd+j8Wnxef16OgXD/D2gKrFQk6VR3CD";
+        private const string ReleaseKeyModulus = "tCFC5S2Qb1NWbqGFjXYG7Tq1+WUk1LFpUOYj0tNLdBoQue99nkMlOW/Bec6XFyf05qw/RvV99W9QQ0Bdkvi15M/YtIDWMDEpw30VcToujA3EZibgcbPU4ucML2JdqGefo6pJurV3wz46k2hK7JnMjdzMhN0Sd3YS0a2cOCqwB8AOx51lkdbGkkqHpI7rfW011vuHGFHqhNCMHK+KFGcT8NvtTWfYUwcAdloXHIDoGSqAVBKcD/eNUOpm/5G9gidqbaH/mB+Z25fK3ox4NG7TTaqIqQrj47pJ5byeWwt4WzWV9aBBKVagAke7bKRlcbbWlC0LM0/AxKFIhJOzI3cluDGJl7WWXTwBG9RtbfCTvCoOElhSFnBC3WaaTMAiDJ8F1TF7+PrbnTTMupAgmTUL9meu8koETQs+DOq+kbMf569m2bH4ARvdGfsU+v3YsBCcozTclOGU8+lsq73edOCGditra8sTyo8tRWkZWXpOf5IwYt3/9hZN0yIwE9lHuoDB";
+        private const string RecoveryReleaseKeyModulus = "yqm/5Lv1/I19cetaEQ6uDpwWPG9HjPh4AfWq4UIbO6aq502S6oHoRqIUcerAAoF6hVDkJu+cT06RX6tM5coI9SBmNEuzPSl/XANXJubhUS7R3ofO1B0S5Vre5jWBcfWb0cNJAV2HO9sbpHtwe6m5vRQKyNS8Bq8ax+STJIGnBwz8gQ2WQjbuud2gA2boXcwQsFQlhpw9eXhxDupIhOPczCbiZpTC359FpHbAfKQ/r9S5jREloBbVqlWCrUzPSKGGJHZwfBMHMt2Xv/6CeBNovzz6ozUbFga+qUAQ/9Q2icpO142LFQA1Iroa1avlvKpZUWD3nvHsK5So7j97b9M0tQXOh1SN0HvKug8hau3SV2AfwfWe55LdJHFteHe9SJR9BQw2gzz+71tHma3BFMIod2Wfk6WdP/CkQGHAUNCkGXSoNdZDXxIWGN26boMTbIioaABZYEOv3UKKhaMtuAgq5DmfLr3GAraq4T33+l6DxfMVD8rGZdCXJLRUf1QCTFtB";
 
         private static readonly object ReleaseIndexLock = new object();
 
