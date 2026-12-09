@@ -31,8 +31,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("NillyHub")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Nilly graphics (Sotiris Christos) — https://nillygraphics.com/")]
 [assembly: AssemblyTrademark("Nilly graphics / Nillygraphics — Sotiris Christos")]
-[assembly: AssemblyVersion("1.6.25.0")]
-[assembly: AssemblyFileVersion("1.6.25.0")]
+[assembly: AssemblyVersion("1.6.26.0")]
+[assembly: AssemblyFileVersion("1.6.26.0")]
 
 namespace NillyHub
 {
@@ -237,10 +237,50 @@ namespace NillyHub
         public static Bitmap LoadCrispIcon(string icoPath, int targetPx)
         {
             if (string.IsNullOrEmpty(icoPath) || !File.Exists(icoPath)) return null;
+            try { return LoadCrispIconFromBytes(File.ReadAllBytes(icoPath), targetPx); }
+            catch { return null; }
+        }
+
+        public static Bitmap LoadEmbeddedResourceIcon(string resourceName, int targetPx)
+        {
             try
             {
-                byte[] data = File.ReadAllBytes(icoPath);
-                if (data.Length < 22) return null;
+                using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName))
+                {
+                    if (s == null) return null;
+                    using (MemoryStream ms = new MemoryStream())
+                    {
+                        s.CopyTo(ms);
+                        return LoadCrispIconFromBytes(ms.ToArray(), targetPx);
+                    }
+                }
+            }
+            catch { return null; }
+        }
+
+        public static Icon LoadEmbeddedWindowIcon(string resourceName)
+        {
+            try
+            {
+                using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName))
+                {
+                    if (s == null) return null;
+                    using (MemoryStream ms = new MemoryStream())
+                    {
+                        s.CopyTo(ms);
+                        ms.Position = 0;
+                        return new Icon(ms);
+                    }
+                }
+            }
+            catch { return null; }
+        }
+
+        public static Bitmap LoadCrispIconFromBytes(byte[] data, int targetPx)
+        {
+            if (data == null || data.Length < 22) return null;
+            try
+            {
                 int count = BitConverter.ToUInt16(data, 4);
                 int bestOff = -1, bestLen = 0, bestDim = -1;
                 for (int i = 0; i < count; i++)
@@ -957,7 +997,21 @@ namespace NillyHub
             list.Add(Make("nillyuninstall", "NillyUninstall Pro", "Uninstaller & Debloat", "Πανάλαφρος Uninstaller, Ασφαλής Αφαίρεση Win11 Bloat & Leftovers", "NillyUninstallPro", "NillyUninstallPro.exe", "NillyUninstallPro", "NillyUninstallPro.ico", "nillyuninstall-pro", "https://nillygraphics.com/", Color.FromArgb(249, 38, 114)));
             list.Add(Make("nillynet", "NillyNet Pro", "Network & Wi-Fi", "Ζωντανή Κίνηση Δικτύου, TCP/UDP ανά εφαρμογή, Κωδικοί Wi-Fi & DNS", "NillyNetPro", "NillyNetPro.exe", "NillyNetPro", "NillyNetPro.ico", "nillynet-pro", "https://nillygraphics.com/", Color.FromArgb(102, 217, 239)));
             list.Add(Make("nillyfont", "NillyFont Pro", "Fonts & Greek", "Πανάλαφρος Font Manager, Live Δοκιμή & Φίλτρο Ελληνικών", "NillyFontPro", "NillyFontPro.exe", "NillyFontPro", "NillyFontPro.ico", "nillyfont-pro", "https://nillygraphics.com/", Color.FromArgb(166, 226, 46)));
+            list.Add(Make("nillyshell", "NillyShell AI", "AI & PowerShell", "Σύγκριση AI μοντέλων σε έως 4 πάνελ και ενσωματωμένο PowerShell.", "NillyShellAI", "NillyShellAI.exe", "NillyShellAI", "NillyShellAI.ico", "nillyshell-ai-downloads", "https://nillygraphics.com/product/nillyshell-ai/el/", Color.FromArgb(252, 150, 31)));
             return list;
+        }
+
+        public static string ReadEmbeddedCatalogJson()
+        {
+            try
+            {
+                using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("catalog.json"))
+                {
+                    if (s == null) return null;
+                    using (StreamReader sr = new StreamReader(s, Encoding.UTF8)) return sr.ReadToEnd();
+                }
+            }
+            catch { return null; }
         }
 
         public static List<SuiteApp> BuildBundledCatalog()
@@ -968,10 +1022,16 @@ namespace NillyHub
                 Environment.SetEnvironmentVariable("NILLYHUB_CI_RELEASES_TOKEN", null, EnvironmentVariableTarget.Process);
             List<SuiteApp> apps = BuildDefaultCatalog();
             string catalogFile = Path.Combine(Path.GetDirectoryName(typeof(SuiteCatalog).Assembly.Location), "catalog.json");
+            string suiteSizeLabel = null;
             if (File.Exists(catalogFile))
             {
-                string suiteSizeLabel = null;
                 MergeCatalogJson(apps, File.ReadAllText(catalogFile, Encoding.UTF8), DetectSuiteRoot(), ref suiteSizeLabel);
+            }
+            else
+            {
+                string embeddedCat = ReadEmbeddedCatalogJson();
+                if (!string.IsNullOrEmpty(embeddedCat))
+                    MergeCatalogJson(apps, embeddedCat, DetectSuiteRoot(), ref suiteSizeLabel);
             }
             return apps;
         }
@@ -2547,10 +2607,12 @@ namespace NillyHub
             try
             {
                 if (File.Exists(icoPath)) Icon = new Icon(icoPath);
-                else Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                else Icon = IconLoader.LoadEmbeddedWindowIcon("NillyHub.ico") ?? Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             }
             catch { }
-            _hubLogoBmp = IconLoader.LoadCrispIcon(icoPath, Px(32)) ?? IconLoader.DrawPlaceholderIcon("hub", "NillyHub", Color.FromArgb(252, 150, 31), Px(32));
+            _hubLogoBmp = IconLoader.LoadCrispIcon(icoPath, Px(32))
+                ?? IconLoader.LoadEmbeddedResourceIcon("NillyHub.ico", Px(32))
+                ?? IconLoader.DrawPlaceholderIcon("hub", "NillyHub", Color.FromArgb(252, 150, 31), Px(32));
 
             BuildUi();
             LoadInstantCache();
@@ -2567,6 +2629,7 @@ namespace NillyHub
                 Shown += delegate
                 {
                     Native.SetCueBanner(_txtSearch, "Αναζήτηση… (Ctrl+F)");
+                    EnsureStandaloneShortcuts(false);
                     CheckGitHubUpdatesAsync(false);
                     _syncTimer.Start();
                     Native.TrimWorkingSet();
@@ -2904,8 +2967,15 @@ namespace NillyHub
             suite.Click += delegate { InstallOrUpdateFullSuite(); };
             ToolStripMenuItem settings = new ToolStripMenuItem("Προεπιλογές Windows");
             settings.Click += delegate { OpenWindowsSwitchWizard(); };
+            ToolStripMenuItem shortcutItem = new ToolStripMenuItem("Δημιουργία συντόμευσης NillyHub");
+            shortcutItem.Click += delegate
+            {
+                EnsureStandaloneShortcuts(true);
+                _lblStatus.Text = "✓ Δημιουργήθηκε συντόμευση NillyHub (Επιφάνεια Εργασίας & Start Menu).";
+            };
             menu.Items.Add(suite);
             menu.Items.Add(settings);
+            menu.Items.Add(shortcutItem);
             if (!_lblTerms.Visible)
             {
                 menu.Items.Add(new ToolStripSeparator());
@@ -2986,6 +3056,64 @@ namespace NillyHub
             _suiteBar.Text = string.Format("{0} δωρεάν προγράμματα · 99,98% ελαφρύτερα", _apps.Count);
         }
 
+        private void EnsureStandaloneShortcuts(bool force)
+        {
+            try
+            {
+                string marker = Path.Combine(_suiteRoot, ".nillyhub_shortcuts_v1");
+                if (!force && File.Exists(marker)) return;
+
+                string curExe = Application.ExecutablePath;
+                if (string.IsNullOrEmpty(curExe) || !File.Exists(curExe)) return;
+
+                string targetExe = curExe;
+                string lower = curExe.ToLowerInvariant();
+                bool transientLocation = lower.Contains("\\downloads\\") || lower.Contains("\\temp\\") || lower.Contains("\\appdata\\local\\temp\\");
+                if (transientLocation)
+                {
+                    string hubDir = Path.Combine(_suiteRoot, "NillyHub");
+                    Directory.CreateDirectory(hubDir);
+                    string stableExe = Path.Combine(hubDir, "NillyHub.exe");
+                    if (!string.Equals(curExe, stableExe, StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { File.Copy(curExe, stableExe, true); } catch { }
+                    }
+                    if (File.Exists(stableExe)) targetExe = stableExe;
+                }
+
+                string desktopLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "NillyHub.lnk");
+                string startDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Nilly graphics");
+                Directory.CreateDirectory(startDir);
+                string startLnk = Path.Combine(startDir, "NillyHub.lnk");
+
+                Type shellType = Type.GetTypeFromProgID("WScript.Shell");
+                if (shellType != null)
+                {
+                    object shell = Activator.CreateInstance(shellType);
+                    try
+                    {
+                        string[] targets = new string[] { desktopLnk, startLnk };
+                        for (int i = 0; i < targets.Length; i++)
+                        {
+                            if (!force && File.Exists(targets[i])) continue;
+                            object sc = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { targets[i] });
+                            Type scType = sc.GetType();
+                            scType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, sc, new object[] { targetExe });
+                            scType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, sc, new object[] { Path.GetDirectoryName(targetExe) });
+                            scType.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { "NillyHub — 19 Δωρεάν Εργαλεία Windows (Nilly graphics · nillygraphics.com)" });
+                            scType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, sc, new object[] { targetExe + ",0" });
+                            scType.InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
+                            Marshal.FinalReleaseComObject(sc);
+                        }
+                    }
+                    finally { Marshal.FinalReleaseComObject(shell); }
+                }
+
+                try { File.WriteAllText(marker, targetExe, Encoding.UTF8); } catch { }
+            }
+            catch { }
+        }
+
         private void LoadInstantCache()
         {
             // Merge bundled and last-known public data before drawing the cards.
@@ -2995,6 +3123,12 @@ namespace NillyHub
                 if (File.Exists(localCat))
                 {
                     SuiteCatalog.MergeCatalogJson(_apps, File.ReadAllText(localCat, Encoding.UTF8), _suiteRoot, ref _suiteSizeLabel);
+                }
+                else
+                {
+                    string embeddedCat = SuiteCatalog.ReadEmbeddedCatalogJson();
+                    if (!string.IsNullOrEmpty(embeddedCat))
+                        SuiteCatalog.MergeCatalogJson(_apps, embeddedCat, _suiteRoot, ref _suiteSizeLabel);
                 }
             }
             catch { }
@@ -3419,28 +3553,41 @@ namespace NillyHub
                     SuiteCatalog.ExtractZipSmart(zip, pkg);
 
                     string srcCs = Path.Combine(pkg, @"desktop\NillyHub.cs");
-                    if (!File.Exists(srcCs)) throw new FileNotFoundException("Λείπει το desktop\\NillyHub.cs από το πακέτο.");
-
-                    string csc = @"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe";
-                    if (!File.Exists(csc)) csc = @"C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe";
-                    if (!File.Exists(csc)) throw new FileNotFoundException("Δεν βρέθηκε ο C# compiler (.NET Framework 4.x).");
-
-                    BeginInvoke((Action)delegate { _lblStatus.Text = "Μεταγλώττιση NillyHub " + tag + "..."; });
+                    string prebuiltExe = Path.Combine(pkg, "NillyHub.exe");
                     string newExe = Path.Combine(temp, "NillyHub.new.exe");
-                    string ico = Path.Combine(pkg, "NillyHub.ico");
-                    string args = "/nologo /target:winexe /optimize+ /utf8output /platform:anycpu /out:\"" + newExe + "\" " +
-                                  "/r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll " +
-                                  "/r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll " +
-                                  (File.Exists(ico) ? ("/win32icon:\"" + ico + "\" ") : "") +
-                                  "\"" + srcCs + "\"";
 
-                    ProcessStartInfo cpsi = new ProcessStartInfo(csc, args);
-                    cpsi.UseShellExecute = false;
-                    cpsi.CreateNoWindow = true;
-                    using (Process cp = Process.Start(cpsi))
+                    if (File.Exists(srcCs))
                     {
-                        if (cp == null || !cp.WaitForExit(60000) || cp.ExitCode != 0 || !File.Exists(newExe))
-                            throw new InvalidOperationException("Αποτυχία μεταγλώττισης της νέας έκδοσης NillyHub.");
+                        string csc = @"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe";
+                        if (!File.Exists(csc)) csc = @"C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe";
+                        if (!File.Exists(csc)) throw new FileNotFoundException("Δεν βρέθηκε ο C# compiler (.NET Framework 4.x).");
+
+                        BeginInvoke((Action)delegate { _lblStatus.Text = "Μεταγλώττιση NillyHub " + tag + "..."; });
+                        string ico = Path.Combine(pkg, "NillyHub.ico");
+                        string cat = Path.Combine(pkg, "catalog.json");
+                        string args = "/nologo /target:winexe /optimize+ /utf8output /platform:anycpu /out:\"" + newExe + "\" " +
+                                      "/r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll " +
+                                      "/r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll " +
+                                      (File.Exists(ico) ? ("/win32icon:\"" + ico + "\" /resource:\"" + ico + "\",NillyHub.ico ") : "") +
+                                      (File.Exists(cat) ? ("/resource:\"" + cat + "\",catalog.json ") : "") +
+                                      "\"" + srcCs + "\"";
+
+                        ProcessStartInfo cpsi = new ProcessStartInfo(csc, args);
+                        cpsi.UseShellExecute = false;
+                        cpsi.CreateNoWindow = true;
+                        using (Process cp = Process.Start(cpsi))
+                        {
+                            if (cp == null || !cp.WaitForExit(60000) || cp.ExitCode != 0 || !File.Exists(newExe))
+                                throw new InvalidOperationException("Αποτυχία μεταγλώττισης της νέας έκδοσης NillyHub.");
+                        }
+                    }
+                    else if (File.Exists(prebuiltExe))
+                    {
+                        File.Copy(prebuiltExe, newExe, true);
+                    }
+                    else
+                    {
+                        throw new FileNotFoundException("Λείπει το NillyHub.exe ή το desktop\\NillyHub.cs από το πακέτο.");
                     }
 
                     // Write hidden atomic swapper script that runs right after this process exits cleanly

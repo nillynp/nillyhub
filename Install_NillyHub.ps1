@@ -35,7 +35,14 @@ if ($needBuild) {
         '/r:System.dll', '/r:System.Core.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll',
         '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll'
     )
-    if (Test-Path $icoPath) { $cscArgs += "/win32icon:$icoPath" }
+    $catPath = Join-Path $root 'catalog.json'
+    if (Test-Path $icoPath) {
+        $cscArgs += "/win32icon:$icoPath"
+        $cscArgs += "/resource:$icoPath,NillyHub.ico"
+    }
+    if (Test-Path $catPath) {
+        $cscArgs += "/resource:$catPath,catalog.json"
+    }
     $cscArgs += $srcPath
     & $csc @cscArgs
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exePath)) {
