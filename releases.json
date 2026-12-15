@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "catalogSha256": "aa233c930fe6d14ae2424f4a129a231990a8c0c87d7e8022947b9248b1a24f1d",
-  "signature": "RxR1QXb/Cl/onG1Ca49PtIfCBRuE+E53g4qsTj0MK4+xawTD5dJAS4JVNMOFqLisHvfF0UlKb6N4GVR98A3MqzrHeNFAMSvErDDhRB6aO+AqcmBraBuscAGPSYaRlD9YqyhNav8tsKW5b+No2a7pZTUngMZ63I7YQl5g2kvj0Es9UDAiOXuKi1+z8IJ5uuDumP4bSNTtnvy8hpSrb87A7MYhqyQg4ZkOFUW1mC3WfrDBnxG3T6Nm2DLNUs+X5bvqtPW5qP9HB2MoEAtF+MUFIRnMCoSCfwgNeRMlM3iU6kKxPiZgiCTyX213/UlCClYpvQjY4Ow3A/Vu8WES3R7GJOl5PjHN9KUxgnvvoSGtbEqtxxQWZxkz+cgG2xhpUMXNwHaxxxUHgnemPRcBE4Jgv86fN7L3+yhHqxyemSqcN1lFOsyZoazUjCAT/Qh1q5xu8+8whLNoj4qa/W0FoiBMkVAn8fd22OAKbSkTHReMixdkjX+hyK5fDbCTZK4jLKE3",
+  "catalogSha256": "ffefc1a8c4e309f739ae7c23a68fe082482dcc743ff881afd35183b6463b05c9",
+  "signature": "VR/qinzi/7htWHCIJo7F8UwrStHlMuUkZkYIKTOnjOUCe6+7UD+7DE2ATgdmMf/R55+Zjprpl877LNhKLflE6Uuz33zQM4wBzr+Hwu1s9u4Rqth7QViZ78xdY41wGoZ3gO7/5LOAwgGWNvfIs+Xb1y02SfRctJgP/CuU/waCUU6lAWDnJUXzC25KQqOlklRwe3PcVLjjCFbaBY5rNCQ7DvPP59oAZsc0y8QyIANpTSdgHiUBBeN4I5XckbGN7Qset+ICf/on1Ejz+lTqRVKjGCVmZmcW0CUlEtvujC/kyajqjK9aNLFzx/ps0OBUTifoo9/tPWGdInz7xET4HtpF0eCk53p6PlOM2qVdkjSlGDZYdAXE1VbsPEb09AIJ1ZLBVHpfdAZeVglOyeycjEfi1ONP1hMNswl3K7vUd3B9RJ7Z4OZmuks5jVQYdh81Ev666vkOvRbxPI/bgxFbbNp02nRHcRGsKxvMqoPIPEYvXcN0uzDoXzNmp/3gLDuTIR6y",
   "releases": {
     "nilly-pc-manager-tools": {"tag":"v4.6.6","sha256":"217826611c36c321698cb28aa4790d41dd84c292e64dc45ad2ef15e597538ed2","bytes":174973},
     "nillybatch-pro": {"tag":"v1.2.4","sha256":"201ad07b98ccdeedb446227a1dae239405f6760aff5430e9153f0f15960af1ef","bytes":54507},
@@ -21,7 +21,7 @@
     "nillyshell-ai-downloads": {"tag":"v1.0.2","sha256":"c30c95d68cd3f263b87d8cb525307a0690ac9a0958231313915e401ad41a5ef9","bytes":93255},
     "nillytask-pro": {"tag":"v1.3.5","sha256":"5da8f10e1a7c5f47f80dbe235e6e122b4bcc38bf32336ad651eff74f22c673dc","bytes":53664},
     "nillyuninstall-pro": {"tag":"v1.2.2","sha256":"4bc9d9e98c7446c3be85cb0568774c2e0ef1db9d1957fc2a8b44be7e289dcf60","bytes":57105},
-    "nillyview-pro": {"tag":"v1.3.8","sha256":"e91897d2fd46b0bc2d2230f2f2fa6b287681a82153a3fb971639c20779a459f6","bytes":97450},
+    "nillyview-pro": {"tag":"v2.0.0","sha256":"fbed85debe3897300a510f57e1b5b34b00e44aae63853c9ce25d40011b32b45e","bytes":258422},
     "nillyzip-pro": {"tag":"v1.2.6","sha256":"1a05b1b678b1fd986c5cb691a4545883eb831704ef6c7ee85fab694a4588699c","bytes":64755}
   }
 }
