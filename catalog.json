@@ -1,4 +1,4 @@
-{
+﻿{
   "schema": 2,
   "hubVersion": "v1.6.27",
   "suiteSizeLabel": "~2,0 MB",
@@ -411,7 +411,7 @@
       "icon": "NillyShellAI.ico",
       "repo": "nillyshell-ai-downloads",
       "prefix": "NillyShell-AI",
-      "latestVersion": "v1.0.2",
+      "latestVersion": "v1.0.3",
       "site": "https://nillygraphics.com/product/nillyshell-ai/el/",
       "accent": "#FC961F"
     }
