@@ -31,8 +31,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("NillyHub")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Nilly graphics (Sotiris Christos) — https://nillygraphics.com/")]
 [assembly: AssemblyTrademark("Nilly graphics / Nillygraphics — Sotiris Christos")]
-[assembly: AssemblyVersion("1.6.27.0")]
-[assembly: AssemblyFileVersion("1.6.27.0")]
+[assembly: AssemblyVersion("1.6.28.0")]
+[assembly: AssemblyFileVersion("1.6.28.0")]
 
 namespace NillyHub
 {
@@ -877,7 +877,9 @@ namespace NillyHub
             if (!int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out min)) return false;
             if (parts.Length >= 3 && !int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out pat)) return false;
             if (maj < 0 || min < 0 || pat < 0) return false;
-            ver = new Version(maj, min, pat, 0);
+            int rev=0;
+            if(parts.Length==4 && (!int.TryParse(parts[3],NumberStyles.None,CultureInfo.InvariantCulture,out rev) || rev<0)) return false;
+            ver = new Version(maj, min, pat, rev);
             return true;
         }
 
@@ -885,6 +887,7 @@ namespace NillyHub
         {
             Version v;
             if (!TryParseTagVersion(raw, out v)) return null;
+            if(v.Revision>0) return "v"+v.ToString(4);
             return v.Build > 0
                 ? string.Format(CultureInfo.InvariantCulture, "v{0}.{1}.{2}", v.Major, v.Minor, v.Build)
                 : string.Format(CultureInfo.InvariantCulture, "v{0}.{1}", v.Major, v.Minor);
@@ -1484,6 +1487,8 @@ namespace NillyHub
                     if (count != 0)
                     {
                         if (onProgress != null) onProgress("Αυτόματο κλείσιμο " + app.DisplayName + " για ενημέρωση...");
+                        if(app.RepoName=="nillyshell-ai-downloads")
+                            throw new IOException("Κλείσε το NillyShell AI αφού αποθηκεύσεις τα πρόχειρά σου και πάτησε ξανά Ενημέρωση.");
                         bool stopped = StopProcessesCleanly(app.ProcessName);
                         if (stopped && IsTrayUtility(app.ProcessName)) relaunchTrayAfter = true;
                     }
@@ -1704,12 +1709,21 @@ namespace NillyHub
         {
             _dark = dark;
             _lastTipZone = -99;
-            AccessibleDescription = AppSubtitle() + ". " + TileStatus() + " " +
+            AccessibleDescription = FullVersionText() + ". " + TileStatus() + " " +
                 (CanUseAction(0) ? (App.IsInstalled ? "Enter για άνοιγμα. " : "Enter για εγκατάσταση. ") : "") +
                 "Shift+F10 για ενέργειες.";
-            if (_tip != null) _tip.SetToolTip(this, null);
+            if (_tip != null) _tip.SetToolTip(this, FullVersionText());
             EnsureIconLoaded();
             Invalidate();
+        }
+
+        private string FullVersionText()
+        {
+            string label=App.DisplayName;
+            if(App.IsInstalled && !string.IsNullOrEmpty(App.LocalVersion)) label+=" · "+App.LocalVersion;
+            if(!string.IsNullOrEmpty(App.RemoteVersion) && (!App.IsInstalled || App.LocalVersion!=App.RemoteVersion))
+                label+=" · GitHub "+App.RemoteVersion;
+            return label;
         }
 
         private string AppSubtitle()
@@ -1912,8 +1926,7 @@ namespace NillyHub
                 _lastTipZone = bi;
                 if (bi < 0)
                 {
-                    _tip.SetToolTip(this, null);
-                    _tip.Hide(this);
+                    _tip.SetToolTip(this, FullVersionText());
                 }
                 else if (!CanUseAction(bi))
                     _tip.SetToolTip(this, App.Busy || bi == 0 ? TileStatus() :
@@ -2210,6 +2223,427 @@ namespace NillyHub
     // ========================================================================
     // APP RESOURCE COMPARISON DIALOG (ⓘ Nilly Suite vs Windows / Heavy Apps)
     // ========================================================================
+    // Optional identity only. No account data is attached to downloads or AI requests.
+    internal static class HubIdentity
+    {
+        private static string SessionFile
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"NillyHub","account.dpapi"); }
+        }
+        public static bool Remembered { get { return File.Exists(SessionFile); } }
+        public static void Forget()
+        {
+            if (Remembered) File.Delete(SessionFile);
+        }
+        public static void Remember(string token,string scope)
+        {
+            if (!Regex.IsMatch(token,@"\A[a-f0-9]{64}\z") || !Regex.IsMatch(scope,@"\A[a-f0-9]{64}\z")) throw new InvalidDataException();
+            var value=token+"|"+scope+"|"+DateTime.UtcNow.AddDays(14).AddMinutes(-1).Ticks;
+            byte[] data=ProtectedData.Protect(Encoding.ASCII.GetBytes(value),null,DataProtectionScope.CurrentUser);
+            Directory.CreateDirectory(Path.GetDirectoryName(SessionFile));
+            var temp=SessionFile+"."+Guid.NewGuid().ToString("N");
+            try { File.WriteAllBytes(temp,data); if(Remembered) File.Replace(temp,SessionFile,null); else File.Move(temp,SessionFile); }
+            finally { if(File.Exists(temp)) File.Delete(temp); }
+        }
+        public static string Load()
+        {
+            if (!Remembered) return "";
+            try
+            {
+                if (new FileInfo(SessionFile).Length>4096) return "";
+                string t=Encoding.ASCII.GetString(ProtectedData.Unprotect(File.ReadAllBytes(SessionFile),null,DataProtectionScope.CurrentUser));
+                var parts=t.Split('|');
+                long ticks;
+                if (parts.Length==3 && Regex.IsMatch(parts[0],@"\A[a-f0-9]{64}\z") &&
+                    Regex.IsMatch(parts[1],@"\A[a-f0-9]{64}\z") && long.TryParse(parts[2],out ticks) &&
+                    ticks>DateTime.UtcNow.Ticks && ticks<=DateTime.MaxValue.Ticks) return parts[0];
+            }
+            catch (CryptographicException) { }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return "";
+        }
+
+        public static Dictionary<string, object> Post(string action, Dictionary<string,string> data)
+        {
+            // Older .NET Framework defaults can reject HTTPS before GitHubClient is initialized.
+            if (ServicePointManager.SecurityProtocol != 0 && (ServicePointManager.SecurityProtocol & SecurityProtocolType.Tls12) == 0)
+                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+            var req=(HttpWebRequest)WebRequest.Create("https://nillygraphics.com/wp-json/nillyhub/v1/"+action);
+            req.Method="POST"; req.AllowAutoRedirect=false;
+            req.Timeout=req.ReadWriteTimeout=15000;
+            req.ContentType="application/json; charset=utf-8";
+            req.UserAgent="NillyHub/"+Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
+            req.CachePolicy=new RequestCachePolicy(RequestCacheLevel.NoCacheNoStore);
+            var json=new System.Web.Script.Serialization.JavaScriptSerializer();
+            byte[] payload=Encoding.UTF8.GetBytes(json.Serialize(data));
+            req.ContentLength=payload.Length;
+            using (var stream=req.GetRequestStream()) stream.Write(payload,0,payload.Length);
+            HttpWebResponse response;
+            try { response=(HttpWebResponse)req.GetResponse(); }
+            catch(WebException ex)
+            {
+                response=ex.Response as HttpWebResponse;
+                if (response==null) throw;
+            }
+            using(response)
+            using(var reader=new StreamReader(response.GetResponseStream(),Encoding.UTF8))
+            {
+                if (!response.ContentType.StartsWith("application/json",StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException();
+                var chars=new char[4097];
+                int n=reader.ReadBlock(chars,0,chars.Length);
+                if (n==chars.Length) throw new InvalidDataException();
+                var row=MiniJson.Parse(new string(chars,0,n)) as Dictionary<string,object>;
+                if(row==null || !row.ContainsKey("status") || (response.StatusCode!=HttpStatusCode.OK && (string)row["status"]=="signed_in"))
+                    throw new InvalidDataException();
+                return row;
+            }
+        }
+    }
+
+    internal sealed class ConsentBox : CheckBox
+    {
+        public Color Ink;
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g=e.Graphics;
+            g.Clear(BackColor);
+            g.SmoothingMode=SmoothingMode.AntiAlias;
+            int s=(int)(Font.Size*1.22f), y=(Height-s)/2;
+            Color orange=Color.FromArgb(252,150,31);
+            using(var path=IconLoader.RoundRectF(1,y,s,s,s*.25f))
+            using(var pen=new Pen(Checked || Focused?orange:Ink,Focused?2:1))
+            using(var brush=new SolidBrush(orange))
+            {
+                if(Checked) g.FillPath(brush,path);
+                g.DrawPath(pen,path);
+                if(Checked) AkDraw.DrawIcon(g,AkIcon.Check,s*.5f+1,Height*.5f,s*.70f,Color.Black);
+            }
+            TextRenderer.DrawText(g,Text,Font,new Rectangle(s+9,0,Width-s-9,Height),ForeColor,
+                TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.NoPadding);
+        }
+    }
+
+    internal sealed class AccountDialog : Form
+    {
+        private readonly TextBox input;
+        private readonly Label heading,notice,status,caption;
+        private readonly AkButton submit,change,loginTab,signupTab,close,google;
+        private string browserProof="";
+        private bool googleReady;
+        private readonly ConsentBox accept;
+        private readonly LinkLabel terms;
+        private readonly Action<string,string> save;
+        private readonly Func<string,Dictionary<string,string>,Dictionary<string,object>> post;
+        private string token,email="",challenge="";
+        private bool signup,pending;
+        private readonly float scale;
+        private readonly bool dark;
+        private readonly Color ink,muted,edge,well,accent;
+        private readonly Font strong,regular,large,small;
+        private readonly Bitmap logo;
+        private Rectangle field,rail;
+        private int Px(int units){return (int)Math.Round(units*scale);}
+        private Label LabelFor(Font font,Color color)
+        {
+            var label=new Label{Font=font,ForeColor=color,BackColor=BackColor,UseMnemonic=false,
+                TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};
+            Controls.Add(label);return label;
+        }
+        private AkButton ButtonFor(string text, AkKind kind, AkIcon icon)
+        {
+            var b=new AkButton {Text=text,Kind=kind,Dark=dark,Font=strong,Radius=Px(10),Icon=icon,
+                BackColor=BackColor,VisualScale=scale};
+            Controls.Add(b);return b;
+        }
+        public AccountDialog(bool dark,float requestedScale,string stored,Action<string,string> saveSession,
+            Func<string,Dictionary<string,string>,Dictionary<string,object>> transport)
+        {
+            var area=Screen.FromPoint(Cursor.Position).WorkingArea;
+            scale=Math.Min(requestedScale,Math.Min((area.Height-24)/646f,(area.Width-24)/458f));
+            this.dark=dark;token=stored;save=saveSession;post=transport;
+            AutoScaleMode=AutoScaleMode.None;
+            FormBorderStyle=FormBorderStyle.None;
+            StartPosition=FormStartPosition.CenterParent;ShowInTaskbar=false;
+            Text="Nilly Graphics · Λογαριασμός";
+            DoubleBuffered=true;
+            BackColor=dark?Color.FromArgb(26,28,33):Color.White;
+            ink=dark?Color.FromArgb(247,248,251):Color.FromArgb(21,24,31);
+            muted=dark?Color.FromArgb(178,184,197):Color.FromArgb(82,90,105);
+            edge=dark?Color.FromArgb(63,68,79):Color.FromArgb(203,209,221);
+            well=dark?Color.FromArgb(16,18,22):Color.FromArgb(244,246,250);
+            accent=dark?Color.FromArgb(255,168,62):Color.FromArgb(153,76,0);
+            strong=new Font("Segoe UI",Px(14),FontStyle.Bold,GraphicsUnit.Pixel);
+            regular=new Font("Segoe UI",Px(15),FontStyle.Regular,GraphicsUnit.Pixel);
+            small=new Font("Segoe UI",Px(13),FontStyle.Regular,GraphicsUnit.Pixel);
+            large=new Font("Segoe UI",Px(25),FontStyle.Bold,GraphicsUnit.Pixel);
+            logo=IconLoader.LoadEmbeddedResourceIcon("NillyHub.ico",Px(32));
+            ClientSize=new Size(Px(458),Px(540));
+            int x=Px(30),w=ClientSize.Width-2*x;
+            close=ButtonFor("",AkKind.Ghost,AkIcon.Close);
+            close.AccessibleName="Κλείσιμο";close.DialogResult=DialogResult.Cancel;
+            close.SetBounds(ClientSize.Width-Px(58),Px(18),Px(36),Px(36));
+            close.TabIndex=9;
+            CancelButton=close;
+            loginTab=ButtonFor("Σύνδεση",AkKind.Ghost,AkIcon.None);
+            signupTab=ButtonFor("Εγγραφή",AkKind.Ghost,AkIcon.None);
+            rail=new Rectangle(x,Px(79),w,Px(48));
+            int half=(w-Px(10))/2;
+            loginTab.SetBounds(x+Px(4),rail.Y+Px(4),half,Px(40));
+            signupTab.SetBounds(rail.Right-Px(4)-half,rail.Y+Px(4),half,Px(40));
+            loginTab.TabIndex=0; signupTab.TabIndex=1;
+            loginTab.BackColor=signupTab.BackColor=well;
+            loginTab.Click+=delegate{SwitchMode(false);};
+            signupTab.Click+=delegate{SwitchMode(true);};
+            heading=LabelFor(large,ink);
+            notice=LabelFor(regular,muted);
+            caption=LabelFor(strong,ink);
+            status=LabelFor(small,muted);
+            input=new TextBox {Font=regular,BorderStyle=BorderStyle.None,ForeColor=ink,BackColor=well,TabIndex=2};
+            input.Enter+=delegate {Invalidate(field);};
+            input.Leave+=delegate {Invalidate(field);};
+            input.TextChanged+=delegate{if(!pending) ClearWarning();};
+            accept=new ConsentBox {Text="Αποδέχομαι τους όρους χρήσης",Ink=muted,BackColor=BackColor,
+                ForeColor=ink,Font=regular,TabIndex=3,Cursor=Cursors.Hand};
+            accept.CheckedChanged+=delegate{ClearWarning();accept.Invalidate();};
+            terms=new LinkLabel {Text="Όροι χρήσης και απόρρητο ↗",Font=small,TabIndex=6,
+                LinkColor=muted,ActiveLinkColor=accent,TextAlign=ContentAlignment.MiddleCenter,LinkBehavior=LinkBehavior.HoverUnderline};
+            terms.LinkClicked+=delegate {MainForm.OpenTerms();};
+            Controls.AddRange(new Control[]{input,accept,terms});
+            submit=ButtonFor("",AkKind.Primary,AkIcon.None);submit.TabIndex=4;
+            change=ButtonFor("",AkKind.Ghost,AkIcon.ChevLeft);change.TabIndex=5;
+            google=ButtonFor("Συνέχεια με Google",AkKind.Secondary,AkIcon.Google);
+            google.AccessibleName="Συνέχεια με Google στο πρόγραμμα περιήγησης";
+            google.TabIndex=2;
+            google.Click+=delegate {
+                if(signup&&!accept.Checked){Warning("Για εγγραφή χρειάζεται αποδοχή των όρων.");return;}
+                email=input.Text.Trim(); Request("google-start");
+            };
+            submit.Click+=delegate { Submit(); };
+            change.Click+=delegate {
+                if(pending)return;
+                if(token.Length>0){ Request("session");return; }
+                challenge=browserProof="";Render("");
+            };
+            AcceptButton=submit;
+            Shown+=delegate {
+                if(token.Length>0) Request("session"); else input.Focus();
+                ThreadPool.QueueUserWorkItem(delegate {
+                    try {
+                        var result=post("google-status",new Dictionary<string,string>());
+                        if((string)result["status"]=="ready")BeginInvoke(new Action(delegate {
+                            if(IsDisposed||Disposing)return;
+                            googleReady=true;
+                            if(!pending && token=="" && challenge==""){email=input.Text;Render("");input.SelectionStart=input.TextLength;}
+                        }));
+                    } catch { }
+                });
+            };
+            Render("");
+        }
+        private void SwitchMode(bool create)
+        {
+            if(pending || signup==create) return;
+            email=input.Text.Trim(); signup=create; accept.Checked=false; Render("");
+        }
+        private void ClearWarning()
+        {
+            if(status.ForeColor==accent){ status.Text=signup&&challenge==""?googleReady?"Για την εγγραφή χρειάζεται επιβεβαίωση.":"Θα λάβεις έναν κωδικό επιβεβαίωσης στο email σου.":""; status.ForeColor=muted; }
+        }
+        private void Warning(string text) { status.Text=text; status.ForeColor=accent; }
+        private void Render(string message)
+        {
+            bool member=token!="", verify=challenge!="";
+            bool tabs=!member&&!verify;
+            bool browser=browserProof!="";
+            int x=Px(30),w=ClientSize.Width-2*x;
+            loginTab.Visible=signupTab.Visible=tabs;
+            loginTab.Active=!signup;signupTab.Active=signup;
+            loginTab.Invalidate();signupTab.Invalidate();
+            heading.Text=member?"Ο λογαριασμός μου":browser?"Σύνδεση με Google":verify?"Έλεγξε το email σου":signup?"Δημιουργία λογαριασμού":"Καλώς ήρθες";
+            int top=tabs?151:86;
+            heading.SetBounds(x,Px(top),w,Px(38));
+            notice.Text=member?"Nilly Graphics  /  NillyHub":browser?"Ολοκλήρωσε τη σύνδεση στον browser και γράψε εδώ τον κωδικό που εμφανίζεται στο nillygraphics.com.":verify?"Στείλαμε έναν κωδικό στο "+email:
+                googleReady?(signup?"Δημιούργησε δωρεάν λογαριασμό με το email σου ή με Google.":"Συνδέσου με κωδικό μίας χρήσης στο email σου ή με τον λογαριασμό σου Google."):
+                signup?"Με το email σου δημιουργείς δωρεάν λογαριασμό Nilly Graphics.":"Συνδέσου με τον λογαριασμό Nilly Graphics μέσω email, χωρίς κωδικό πρόσβασης.";
+            int noticeHeight=verify?68:member?32:50;
+            notice.SetBounds(x,Px(top+42),w,Px(noticeHeight));
+            int labelTop=top+noticeHeight+58;
+            caption.Text=member?"Email λογαριασμού":verify?"Κωδικός επιβεβαίωσης":"Διεύθυνση email";
+            caption.SetBounds(x,Px(labelTop),w,Px(22));
+            field=new Rectangle(x,Px(labelTop+30),w,Px(50));
+            input.SetBounds(x+Px(44),field.Y+(field.Height-input.PreferredHeight)/2,w-Px(60),input.PreferredHeight);
+            input.ReadOnly=member;
+            input.MaxLength=verify?8:100;
+            input.Text=verify?"":email;
+            input.AccessibleName=caption.Text;
+            if(!member) Native.SetCueBanner(input,verify?"8 ψηφία":"name@example.com");
+            int y=labelTop+90;
+            accept.Visible=tabs&&signup;
+            if(tabs&&signup){accept.SetBounds(x,Px(y),w,Px(28));y+=36;}
+            submit.Text=member?"Αποσύνδεση":verify?"Επιβεβαίωση κωδικού":"Συνέχεια με email";
+            submit.Icon=member?AkIcon.Unlock:AkIcon.None;
+            submit.Kind=member?AkKind.Secondary:AkKind.Primary;
+            submit.SetBounds(x,Px(y+9),w,Px(48));
+            y+=65;
+            google.Visible=tabs&&googleReady;
+            if(tabs&&googleReady){google.SetBounds(x,Px(y+25),w,Px(48));y+=80;}
+            status.SetBounds(x,Px(y),w,Px(44));
+            status.TextAlign=ContentAlignment.MiddleCenter;
+            status.ForeColor=muted;
+            status.Text=message.Length>0?message:member?"":verify?"Ο κωδικός ισχύει για 10 λεπτά.":signup?googleReady?"Για την εγγραφή χρειάζεται επιβεβαίωση.":"Θα λάβεις έναν κωδικό επιβεβαίωσης στο email σου.":"Οι δωρεάν λήψεις είναι διαθέσιμες και χωρίς σύνδεση.";
+            terms.Visible=tabs;
+            terms.SetBounds(x,Px(y+48),w,Px(26));
+            change.Visible=!tabs;
+            change.Text=member?"Ανανέωση στοιχείων":browser?"Επιστροφή":"Αλλαγή email";
+            change.Icon=member?AkIcon.Refresh:AkIcon.ChevLeft;
+            change.SetBounds(x,Px(y+46),w,Px(34));
+            int old=Height;
+            Height=Px(y+99);
+            if(Visible && Owner!=null) { var area=Screen.FromControl(Owner).WorkingArea; Top=Math.Max(area.Top,Math.Min(area.Bottom-Height,Top+(old-Height)/2)); }
+            using(var path=IconLoader.RoundRectF(0,0,Width,Height,Px(20))) Region=new Region(path);
+            if(!member && IsHandleCreated){input.Focus();input.SelectAll();}
+            Invalidate(true);
+        }
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if(field.Contains(e.Location))input.Focus();
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
+            using(var outer=IconLoader.RoundRectF(1,1,Width-2,Height-2,Px(20)))
+            using(var p=new Pen(edge)){g.DrawPath(p,outer);g.DrawLine(p,Px(24),Px(66),Width-Px(24),Px(66));}
+            if(google.Visible) {
+                int cy=google.Top-Px(16), cx=ClientSize.Width/2;
+                using(var divider=new Pen(edge)) {
+                    g.DrawLine(divider,google.Left,cy,cx-Px(20),cy);
+                    g.DrawLine(divider,cx+Px(20),cy,google.Right,cy);
+                }
+                TextRenderer.DrawText(g,"ή",small,new Rectangle(cx-Px(16),cy-Px(12),Px(32),Px(24)),muted,TextFormatFlags.VerticalCenter|TextFormatFlags.HorizontalCenter);
+            }
+            if(logo!=null)g.DrawImage(logo,Px(29),Px(21),Px(32),Px(32));
+            TextRenderer.DrawText(g,"Nilly Graphics",strong,new Rectangle(Px(68),Px(18),Px(175),Px(36)),ink,TextFormatFlags.VerticalCenter|TextFormatFlags.Left);
+            using(var bg=new SolidBrush(well))
+            using(var line=new Pen(input.Focused&&!input.ReadOnly?accent:edge,Math.Max(1f,scale)))
+            using(var outline=IconLoader.RoundRectF(field.X,field.Y,field.Width-1,field.Height-1,Px(11)))
+            {
+                if(loginTab.Visible)using(var track=IconLoader.RoundRectF(rail.X,rail.Y,rail.Width,rail.Height,Px(12)))g.FillPath(bg,track);
+                g.FillPath(bg,outline);g.DrawPath(line,outline);
+                if(challenge.Length>0)AkDraw.DrawIcon(g,AkIcon.Lock,field.Left+Px(23),field.Top+Px(25),Px(16),muted);
+                else using(var p=new Pen(muted,1.35f*scale))
+                {
+                    int x=field.Left+Px(15),y=field.Top+Px(19);
+                    using(var rect=IconLoader.RoundRectF(x,y,Px(17),Px(12),Px(2)))g.DrawPath(p,rect);
+                    g.DrawLines(p,new[]{new Point(x,y+1),new Point(x+Px(8),y+Px(7)),new Point(x+Px(17),y+1)});
+                }
+            }
+        }
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if(disposing && strong!=null){strong.Dispose();regular.Dispose();large.Dispose();small.Dispose();if(logo!=null)logo.Dispose();}
+        }
+
+        private void Submit()
+        {
+            if (pending) return;
+            if (token.Length!=0) { Request("logout"); return; }
+            if (challenge.Length>0)
+            {
+                if (!Regex.IsMatch(input.Text,@"\A[0-9]{8}\z")) { Warning("Χρειάζονται 8 ψηφία."); return; }
+                Request(browserProof==""?"verify":"google-exchange"); return;
+            }
+            email=input.Text.Trim();
+            if (!Regex.IsMatch(email,@"\A[^\s@]+@[^\s@]+\.[^\s@]+\z")) { Warning("Συμπλήρωσε έγκυρο email."); return; }
+            if (signup&&!accept.Checked) { Warning("Για εγγραφή χρειάζεται αποδοχή των όρων."); return; }
+            Request("request");
+        }
+
+        private void Request(string action)
+        {
+            if(pending) return;
+            pending=true;
+            google.Enabled=loginTab.Enabled=signupTab.Enabled=submit.Enabled=change.Enabled=input.Enabled=accept.Enabled=false;
+            status.ForeColor=muted; status.Text="Σύνδεση με nillygraphics.com…";
+            {
+                var fields=new Dictionary<string,string>();
+                if(action=="logout" || action=="session") fields["token"]=token;
+                else
+                {
+                    if(action=="google-exchange"){fields["proof"]=browserProof;fields["challenge"]=challenge;fields["code"]=input.Text;}
+                    if(!action.StartsWith("google-"))fields["email"]=email;
+                    fields["mode"]=signup?"signup":"login";
+                    if(signup && accept.Checked) fields["terms"]="accepted";
+                    if(action=="verify") { fields["challenge"]=challenge; fields["code"]=input.Text; }
+                }
+                ThreadPool.QueueUserWorkItem(delegate {
+                    Dictionary<string,object> reply=null;
+                    try { reply=post(action,fields); } catch { }
+                    try { BeginInvoke(new Action(delegate { Complete(action,reply); })); }
+                    catch(InvalidOperationException) { }
+                });
+            }
+        }
+        private void Complete(string action,Dictionary<string,object> answer)
+        {
+            try
+            {
+                if(answer==null)throw new IOException();
+                if(IsDisposed || Disposing) return;
+                switch((string)answer["status"])
+                {
+                    case "disabled": googleReady=false; Render("Η σύνδεση Google δεν είναι διαθέσιμη. Χρησιμοποίησε email.");break;
+                    case "use_email": browserProof=challenge="";Render("Συνδέσου με τον κωδικό email σου.");break;
+                    case "browser":
+                        string id=(string)answer["challenge"];
+                        if(!Regex.IsMatch(id,@"\A[a-f0-9]{48}\z")) throw new IOException();
+                        Process.Start(new ProcessStartInfo("https://nillygraphics.com/nillyhub-google/?challenge="+id) { UseShellExecute=true });
+                        challenge=id; browserProof=(string)answer["proof"]; Render("Ο κωδικός ισχύει για 3 λεπτά.");break;
+                    case "sent":
+                        challenge=(string)answer["challenge"];
+                        Render("Ισχύει για 10 λεπτά. Για νέο κωδικό επίλεξε Αλλαγή email μετά από ένα λεπτό."); break;
+                    case "signed_in":
+                        if(action=="verify" || action=="google-exchange") { browserProof="";string session=(string)answer["token"]; save(session,(string)answer["scope"]); token=session; }
+                        email=(string)answer["email"]; challenge=""; signup=false;
+                        Render("Η σύνδεση αποθηκεύτηκε σε αυτόν τον λογαριασμό Windows για έως 14 ημέρες."); break;
+                    case "expired":
+                    case "signed_out":
+                        save("",""); token=email=challenge=""; signup=accept.Checked=false;
+                        Render("Η σύνδεση έκλεισε."); break;
+                    case "signup_needed":
+                        challenge=browserProof=""; signup=true; Render("Δεν υπάρχει λογαριασμός. Έλεγξε τους όρους και ζήτησε νέο κωδικό για εγγραφή."); break;
+                    case "invalid_code":
+                        Render("Ο κωδικός είναι λάθος ή έχει λήξει. Δοκίμασε ξανά."); break;
+                    case "limited": status.Text="Έγιναν πολλές προσπάθειες. Δοκίμασε αργότερα."; break;
+                    case "invalid": status.Text="Έλεγξε το email και τα στοιχεία που συμπλήρωσες."; break;
+                    default: status.Text="Η υπηρεσία δεν είναι διαθέσιμη. Δοκίμασε αργότερα."; break;
+                }
+            }
+            catch(Exception)
+            {
+                if(IsDisposed || Disposing) return;
+                if(action=="logout")
+                {
+                    try { save("",""); token=email=challenge=""; Render("Έγινε τοπική αποσύνδεση. Ο διακομιστής δεν απάντησε."); }
+                    catch { status.Text="Δεν ήταν δυνατή η διαγραφή της τοπικής σύνδεσης."; }
+                }
+                else status.Text="Αποτυχία σύνδεσης ή αποθήκευσης. Δοκίμασε ξανά.";
+            }
+            finally
+            {
+                if(!IsDisposed && !Disposing)
+                {
+                    google.Enabled=loginTab.Enabled=signupTab.Enabled=submit.Enabled=change.Enabled=input.Enabled=accept.Enabled=true;
+                    if(token.Length==0) input.Focus();
+                }
+                pending=false;
+            }
+        }
+    }
+
     internal sealed class AppCompareDialog : HubModalDialog
     {
         private static readonly Font FTitle = new Font("Segoe UI", 12.5f, FontStyle.Bold);
@@ -2566,7 +3000,7 @@ namespace NillyHub
         private Panel _footer;
         private Label _lblStatus, _lblCredit, _lblTerms;
         private const string CreditText = "created by Nilly graphics (Sotiris Christos) · nillygraphics.com";
-        private AkButton _btnHubUpd;
+        private AkButton _btnHubUpd, _account;
         private string _hubUpdTag;
         private System.Windows.Forms.Timer _syncTimer;
         private bool _hubUpdating = false;
@@ -2768,6 +3202,26 @@ namespace NillyHub
             _lblTerms = new Label { Name = "lblTerms", TextAlign = ContentAlignment.MiddleRight, Font = FontFooter, Cursor = Cursors.Hand, UseMnemonic = false, ForeColor = Color.FromArgb(142, 150, 165), Text = "Όροι & Άδεια (MIT)" };
             _lblTerms.Click += delegate { OpenTerms(); };
             _sharedTip.SetToolTip(_lblTerms, "Όροι Χρήσης, Άδεια MIT (0€) & Πολιτική Απορρήτου — nillygraphics.com");
+            _account=MkPill(HubIdentity.Remembered?"Λογαριασμός":"Σύνδεση / Εγγραφή",152,AkKind.Secondary,AkIcon.Lock,delegate {
+                try {
+                    string root=Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"NillyHub")).FullName;
+                    using(var lease=new FileStream(Path.Combine(root,"shell.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None))
+                    {
+                        string stored=HubIdentity.Load();
+                        if (stored=="" && HubIdentity.Remembered) HubIdentity.Forget();
+                        using(var dialog=new AccountDialog(_dark,_uiScale,stored,delegate(string value,string scope) {
+                            if(value=="") HubIdentity.Forget(); else HubIdentity.Remember(value,scope);
+                        },HubIdentity.Post)) dialog.ShowDialog(this);
+                    }
+                }
+                catch(IOException) { MessageBox.Show(this,"Κλείσε το NillyShell AI πριν αλλάξεις λογαριασμό.","NillyHub"); }
+                catch(UnauthorizedAccessException) { MessageBox.Show(this,"Δεν υπάρχει πρόσβαση στο τοπικό προφίλ.","NillyHub"); }
+                _account.Text=HubIdentity.Remembered?"Λογαριασμός":"Σύνδεση / Εγγραφή";
+                LayoutResponsiveFooter();
+            });
+            _account.Name="hubAccount";
+            _account.Hint="Προαιρετικός λογαριασμός Nilly Graphics";
+            _footer.Controls.Add(_account);
             _footer.Controls.Add(_lblStatus);
             _footer.Controls.Add(_btnHubUpd);
             _footer.Controls.Add(_lblTerms);
@@ -2912,7 +3366,7 @@ namespace NillyHub
 
         private void LayoutResponsiveFooter()
         {
-            if (_lblTerms == null || _footer.ClientSize.Width <= 0) return;
+            if (_lblTerms == null || _account==null || _footer.ClientSize.Width <= 0) return;
             int pad = Px(14), gap = Px(10), y = Px(2), h = _footer.ClientSize.Height - y * 2;
             if (h <= 0) return;
             int right = _footer.ClientSize.Width - pad;
@@ -2924,6 +3378,15 @@ namespace NillyHub
                 _btnHubUpd.SetBounds(right, y, width, h);
                 right -= gap;
             }
+            string accountLabel=HubIdentity.Remembered?"Λογαριασμός":"Σύνδεση / Εγγραφή";
+            int accountWidth=Math.Max(Px(128),TextWidth(accountLabel,_account.Font)+Px(38));
+            bool compact=right-accountWidth<pad+Px(126)+gap;
+            if(compact) accountWidth=Px(36);
+            _account.AccessibleName=accountLabel;
+            _account.Text=compact?"":accountLabel;
+            right-=accountWidth;
+            _account.SetBounds(right,y,accountWidth,h);
+            right-=gap;
             int termsW = TextWidth(_lblTerms.Text, _lblTerms.Font) + Px(8);
             int creditW = TextWidth(CreditText, _lblCredit.Font) + Px(8);
             string credit = CreditText;
@@ -3208,7 +3671,7 @@ namespace NillyHub
             _txtSearch.ForeColor = fgMain;
             _btnTheme.Icon = _dark ? AkIcon.Sun : AkIcon.Moon;
 
-            foreach (AkButton b in new AkButton[] { _btnCheck, _btnWinSwap, _btnTheme, _btnFAll, _btnFInst, _btnFUpd, _btnSuiteAll, _btnHubUpd, _btnMore })
+            foreach (AkButton b in new AkButton[] { _btnCheck, _btnWinSwap, _btnTheme, _btnFAll, _btnFInst, _btnFUpd, _btnSuiteAll, _btnHubUpd, _btnMore, _account })
             { b.Dark = _dark; b.Invalidate(); }
             StyleSuiteAllBtn();
             StylePills();
@@ -3921,7 +4384,7 @@ namespace NillyHub
         None, Refresh, Sun, Moon, Search, Pin, Info, Play, Pause, Stop,
         Plus, Minus, Close, Up, Down, Folder, Copy, Trash, Check, Swap,
         Download, Link, Split, Pipette, Bolt, List, Filter, Shield, Lock, Unlock,
-        Edit, Save, External, Bold, Italic, Undo, ChevLeft, ChevRight, Star
+        Edit, Save, External, Bold, Italic, Undo, ChevLeft, ChevRight, Star, Google
     }
 
     internal static class AkDraw
@@ -4167,6 +4630,13 @@ namespace NillyHub
         public bool Dark = true;
         public int Radius = 6;
         public float VisualScale = 1f;
+
+        // Official Google G, loaded only when the sign-in option is available.
+        // https://www.gstatic.com/images/branding/product/2x/googleg_48dp.png
+        private static readonly Lazy<Bitmap> googleMark = new Lazy<Bitmap>(delegate {
+            using(var stream=new MemoryStream(Convert.FromBase64String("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")))
+            using(var original=new Bitmap(stream)) return new Bitmap(original);
+        });
         public string Hint;
         private bool _hov = false;
         private bool _down = false;
@@ -4385,6 +4855,11 @@ namespace NillyHub
             if (_down && en)
                 bg = Kind == AkKind.Primary ? System.Drawing.Color.FromArgb(229, 132, 20) :
                     (Dark ? System.Drawing.Color.FromArgb(32, 34, 37) : System.Drawing.Color.FromArgb(219, 224, 232));
+            if (Icon==AkIcon.Google && en) {
+                bg=_down?Color.FromArgb(220,227,239):_hov?Color.FromArgb(241,245,251):Color.White;
+                fg=Color.FromArgb(31,31,31);
+                bd=Color.FromArgb(116,119,117);
+            }
             float ox = 0.5f, oy = (_down && en) ? 1.5f : 0.5f;
             float rw = Width - 1.5f, rh = Height - 1.5f - ((_down && en) ? 1f : 0f);
             if (drawFill || bd.A > 0)
@@ -4420,9 +4895,16 @@ namespace NillyHub
             else if (Icon != AkIcon.None)
             {
                 System.Drawing.Size ts = System.Windows.Forms.TextRenderer.MeasureText(g, txt, Font, new System.Drawing.Size(int.MaxValue, int.MaxValue), flags);
-                int iconW = (int)System.Math.Round(13 * VisualScale);
+                int iconW = (int)System.Math.Round((Icon==AkIcon.Google ? 21 : 13) * VisualScale);
                 int startX = System.Math.Max(inset, (Width - iconW - inset - ts.Width) / 2);
-                AkDraw.DrawIcon(g, Icon, startX + iconW * 0.5f, Height * 0.5f + yShift, 12.5f * VisualScale, fg);
+                if(Icon==AkIcon.Google)
+                {
+                    var saved=g.Save();
+                    g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(googleMark.Value,startX,(Height-iconW)/2+(int)yShift,iconW,iconW);
+                    g.Restore(saved);
+                }
+                else AkDraw.DrawIcon(g, Icon, startX + iconW * 0.5f, Height * 0.5f + yShift, 12.5f * VisualScale, fg);
                 int textLeft = startX + iconW + inset;
                 if (textLeft < Width - inset)
                     System.Windows.Forms.TextRenderer.DrawText(g, txt, Font, new System.Drawing.Rectangle(textLeft, (int)yShift, Width - textLeft - inset, Height), fg, flags);

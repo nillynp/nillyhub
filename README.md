@@ -1,6 +1,6 @@
 # NillyHub — All-in-One Launcher & Auto-Updater for NillyGraphics Suite
 
-> **Ένας πανάλαφρος (`~55 KB` ZIP!) κεντρικός Launcher & Auto-Updater για ΟΛΑ τα 18 δωρεάν Windows 10/11 εργαλεία της NillyGraphics Suite — μόλις `1,47 MB` σύνολο αντί ~6 GB βαριών εφαρμογών Windows & Adobe (`99,98%` ελαφρύτερα), με `0 MB` background RAM, `0` τηλεμετρία, SHA-256 επαλήθευση και ασφαλή 1-κλικ αντικατάσταση προεπιλογών Windows!**
+> **NillyHub v1.6.28 για Windows 10/11** · 19 δωρεάν εφαρμογές. Προαιρετικός λογαριασμός Nilly Graphics. Τα κλειδιά API του NillyShell αποθηκεύονται τοπικά και δεν περιλαμβάνονται στις λήψεις.
 >
 > **created by [Nilly graphics (Nillygraphics · Sotiris Christos)](https://nillygraphics.com/)**
 
@@ -11,7 +11,7 @@
 | App Hub / Launcher | Μέγεθος στον δίσκο | Background RAM | 1-Click Install, Update & Default Swap | Τηλεμετρία | Τιμή |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | Adobe Creative Cloud + Win11 Bloat | **~6.000 MB (~6 GB)** | **350–650+ MB (μόνιμα)** | Ναι | Ναι | Συνδρομές / Bloat |
-| **NillyHub + 18 Εργαλεία** | **1,47 MB σύνολο** (`55 KB` Hub) | **0 MB RAM · 0% CPU** | **Ναι (Live GitHub SHA-256 + `⇄` Default)** | **Μηδέν (100% τοπικό)** | **0 € (MIT)** |
+| **NillyHub + 19 Εργαλεία** | **19 εφαρμογές** (`~201 KiB EXE` Hub) | **0 MB RAM · 0% CPU** | **Ναι (Live GitHub SHA-256 + `⇄` Default)** | **Μηδέν (100% τοπικό)** | **0 € (MIT)** |
 
 ---
 
@@ -34,7 +34,7 @@
 
 | Εργαλείο | Τι αντικαθιστά | Μέγεθος ZIP | Σελίδα & GitHub |
 | :--- | :--- | :---: | :--- |
-| **NillyHub** | All-in-One Launcher & Auto-Updater (`18 tools`) | `55,4 KB` | [nillygraphics.com](https://nillygraphics.com/product/nillyhub/el/) · [GitHub](https://github.com/nillynp/nillyhub) |
+| **NillyHub** | All-in-One Launcher & Auto-Updater (`19 tools`) | `~201 KiB EXE` | [nillygraphics.com](https://nillygraphics.com/product/nillyhub/el/) · [GitHub](https://github.com/nillynp/nillyhub) |
 | **NillyFiles Pro** | Windows 11 File Explorer (`Tabs & Dual-Pane`, δεν αγγίζει `explorer.exe`) | `46,2 KB` | [GitHub](https://github.com/nillynp/nillyfiles-pro) |
 | **NillyTask Pro** | Windows 11 Task Manager (`<50ms`, Startup, Ανάσα RAM, Live Μπαταρία) | `38,2 KB` | [GitHub](https://github.com/nillynp/nillytask-pro) |
 | **NillyUninstall Pro** | Windows 11 Installed Apps & Ασφαλής Αφαίρεση Bloat (1-κλικ Store restore) | `40,9 KB` | [GitHub](https://github.com/nillynp/nillyuninstall-pro) |
@@ -53,7 +53,7 @@
 | **NillyZip Pro** | WinRAR (popups) / PeaZip — Native ZIP, RAR, 7Z & TAR | `39,1 KB` | [nillygraphics.com](https://nillygraphics.com/product/nillyzip-pro/el/) · [GitHub](https://github.com/nillynp/nillyzip-pro) |
 | **NillySearch Pro** | Windows SearchHost + Indexer (`350 MB RAM`) — Ακαριαία Αναζήτηση (0 services) | `36,4 KB` | [nillygraphics.com](https://nillygraphics.com/product/nillysearch-pro/el/) · [GitHub](https://github.com/nillynp/nillysearch-pro) |
 | **PC Manager & Tools** | Microsoft PC Manager / CPU-Z / Battery Report — 17 εργαλεία, QR/EAN-13 & Specs | `160,8 KB` | [nillygraphics.com](https://nillygraphics.com/nilly-pc-manager-tools/el/) · [GitHub](https://github.com/nillynp/nilly-pc-manager-tools) |
-| **NillyShell AI** | Σύγκριση AI μοντέλων σε έως 4 πάνελ και ενσωματωμένο PowerShell | `~90 KB` | [Δημόσιες λήψεις](https://github.com/nillynp/nillyshell-ai-downloads/releases/latest) |
+| **NillyShell AI** | Σύγκριση AI μοντέλων σε έως 4 πάνελ και ενσωματωμένο PowerShell | `~154 KiB` | [Δημόσιες λήψεις](https://github.com/nillynp/nillyshell-ai-downloads/releases/latest) |
 
 ---
 

@@ -1,6 +1,6 @@
 ﻿{
   "schema": 2,
-  "hubVersion": "v1.6.27",
+  "hubVersion": "v1.6.28",
   "suiteSizeLabel": "~2,0 MB",
   "apps": [
     {
@@ -234,7 +234,7 @@
       "icon": "NillyClipPro.ico",
       "repo": "nillyclip-pro",
       "prefix": "NillyClip-Pro",
-      "latestVersion": "v1.2.4",
+      "latestVersion": "v1.2.5",
       "site": "https://nillygraphics.com/product/nillyclip-pro/el/",
       "accent": "#FC961F",
       "replaces": "Windows Cloud Clipboard / Password Managers",
