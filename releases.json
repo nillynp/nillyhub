@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "catalogSha256": "1cca1d99f1603a1097ca68b4d01284be024df09b6f15114a66ef326ed66ef75e",
-  "signature": "OfdMvyTR5I7eLIhHFyaKufFVMh23PwdfOoYLgz+wHDySrcQnR74exsnU2SrC2TNylDDh6Fl1xFz2M2RSV8npuQQRdOiu3ZJTqZ2tDSQw7teLRdIFiRTvf/Dsd8J1bJi+fIzhzbxoaNN4wN4SnOi8L3S63iU8jGhJRe1rnA88e1m/esqvqundbhQVzQjrFYkGYZIhwBm+PwVmicD4V9zjtS+lN/KZtB8FPC417uDG/qMO2HQz5k8IUzYO1NWW9VUTP4WC+MEAiXQ35WFMfHqDz7Sv+Irny3GNQ9giLttyePDpjj560qHd0YxfEheSKN+HlKB8OUay0qgBkayy5du+Yo1UFnsxLzv6RkJPnkQM3CTMc7zPjY5CXUDC4UGz6LKX0l6g7xGvxdo5zzzo830f/azpEglNrGffzCQFnnb4r5+xGJLKZo01MX8sxcAmSGbKh8l6o4kQ7ccjEcXWP2MmF0iZdSYDlL6dQcWaoSCmO7x6WNBvsE5Yfvu1vMjdkLtj",
+  "catalogSha256": "ab99d0948aea787448f64533e5799e006e5df5fd4537ab295eb3533c2fc33f47",
+  "signature": "mJ6u9GAtCOUgfkEGTe2PQEnMXSGTkPkYSK3BeIGbPHXBwHzxVC+MJp1uVKmpt7uynblEoZmabMXPS31rOgRwEIC+z5bJO+fgxSStjmuo9XWaSmkNqTbcjvqRZnQrj7nIqGC7DiWYFkXI/mUt/vA+m9OBSMSvb+vxFVyI2zH1eNTOVVgaa2xZ9kF64y5Ri2Ot0Yq435ZquTcDhLRda0hhXh6M1AmAR3do0a8AoIQtrddrbDG3WHgtueqJoTlAN4tKSMGDCaJnT5EKGAn4/bsOUyisdkJPrgYj6lf6prSpUa82t+eis+mgdJc0dFA03jhB9xbOTyxHmfvGn/R3U8X+te9lIek38eLUkxf8EsT7c+ClFTWqt0GW9N8AmSXi5p4Vuak7YI9dQ1rO4c1lCDXqfynEAXmilc5as8ojyIa6LKG0WEdighS1u5CEHRsYLc27JKaWv910HU6Ak4FzkmTLB7oEO0egeaiErPCr9XXWFh8mV8zps+jJxZwvvizDa7cV",
   "releases": {
     "nilly-pc-manager-tools": {"tag":"v4.8.0","sha256":"8fd7cbb8701911cbb5599720f343d75a8b6acec674cd43c62dea2064c596c78a","bytes":248962},
     "nillybatch-pro": {"tag":"v1.2.4","sha256":"201ad07b98ccdeedb446227a1dae239405f6760aff5430e9153f0f15960af1ef","bytes":54507},
