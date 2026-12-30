@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "catalogSha256": "e53e2ceaccf462cf0aea72c9fc6863a4c36510f0068ead37bb4006ee81b8e51e",
-  "signature": "HuT2vuzxThpBpi8eH9czrg43G1rN9PcYlr5vIAbSq3J+NIOOgBcAvDc9padBOuU+4vSsQVOL6m3ncalo5HvSS+HJeHSdawv55Q4/Cke3HpfIZnr/pabD7LnODRwJ0huBMM1HJx1VgnFJ2WBshNmjeUYrlXg79I9991mDogYD5/Tug+4w3qJL4UjTg9MC9BvSzwk0FBBttFcT1FNEHVDCCDr9p8PdPa+x+myw7XxqaYty26WsrChXL1lEA8IeiBLewKZTFK4ypGFMGfUO3o0tB6DEEOfc99ubAtwhXYc6Lcn7Bxrng/5tsZNJZvZlOnKApTPtx5KvmoHsQvG5B+63F5aghsk+UzSyR6IjXRFvyQIJRlDLQ5swGSu5fI3sL1aWy2HOgKEZtp6qN7zJpiNVDd2twvKm0Z/MhqSsnkJAaGt3qD02vPe1O4/IwkNLiKTt37+enY6SG4DNltAHdw0ATkU4rdB1STHAs/cqzjXEc9lD5KjcB/7FOkp1HXn13Sy4",
+  "signature": "GIfH3qsNpgXEyp5UyRAUzwFdVV9Kyq1lf3Hybr7eVs07c9RryJN+CnoLlQsamYh/JH7YvtPzJy/jJn0eS3bGNWQm78FuInkLMNXepgbjBLrDD07LItlBH95pmX1/D5kNIXnRl9aWhcJv9AiBrEKtfEEOcaDarPFx08OyoeeLa0k6F2KGpnfoU3sTBAf04ZpDdu1NAnmCvlj5KVHyBpYiLZ72Q3vFLfkchmPU4Qe76VK7gjZRvpVHDUe6B5G+dab0c97Fgi453XC2IhLc2KnwX4meyepY+vAOi+0mf7gye3sprYldLMxqd0/+YeKacg5y2sUd5aDRbdvUKS/jj9UeMFOdYVq6uikKL1/mWs2x3qXxGlFJb6i7Be5694FkF1MDDuQWrKVAiWEs2mbxGAUp4EEZvEeAJkJNdVz5S5duRLZh+PDKqyFXJM28BEvxDOnVfZfq6GRqlaihsz5b+p+yvwPj+fAfzznnGBaX9WUGLAq3xKxVSjyCY1oNqj+w7rOK",
   "releases": {
     "nilly-pc-manager-tools": {"tag":"v4.8.0","sha256":"8fd7cbb8701911cbb5599720f343d75a8b6acec674cd43c62dea2064c596c78a","bytes":248962},
     "nillybatch-pro": {"tag":"v1.2.4","sha256":"201ad07b98ccdeedb446227a1dae239405f6760aff5430e9153f0f15960af1ef","bytes":54507},
@@ -22,6 +22,6 @@
     "nillytask-pro": {"tag":"v1.3.5","sha256":"5da8f10e1a7c5f47f80dbe235e6e122b4bcc38bf32336ad651eff74f22c673dc","bytes":53664},
     "nillyuninstall-pro": {"tag":"v1.2.2","sha256":"4bc9d9e98c7446c3be85cb0568774c2e0ef1db9d1957fc2a8b44be7e289dcf60","bytes":57105},
     "nillyview-pro": {"tag":"v2.0.2","sha256":"e666b75a96f2163c50392ef9252c6b6e0c747342d7ed6954acc8bb7a8d5e07b6","bytes":272103},
-    "nillyzip-pro": {"tag":"v1.2.6","sha256":"1a05b1b678b1fd986c5cb691a4545883eb831704ef6c7ee85fab694a4588699c","bytes":64755}
+    "nillyzip-pro": {"tag":"v1.3.0","sha256":"361049095ac7cb5fe72fd2f9ccebf68ae19a75e35e272c7d3b5e1fcdf75d4456","bytes":96064}
   }
 }
