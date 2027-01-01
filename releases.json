@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "catalogSha256": "e8ccf7bbf10098f9a8e6df6ac0a6d5145088f47cb7a9d2a0c221c584dd11a4f5",
-  "signature": "V1SZadKNCDmaI5ylxAdsblnjx7IxhMlDPKvboMQTfqJGzQAYgYtIbCY3dMzBy7U0wd7TZHPm11lwv1M7b/XJB/UtkIs0q6GfjLDRV7XFWl8v7FHLiI+MxChsQhBivryRM2FjHSjnpXgFdqO9Pv7L09m8Wf3w2136Cm9zuRtKYX2CoCGmLfLybMkFjD/Qh7j95/fRllqH1fYMCGkqBD3n4xO7CYZSgT9xmWMgAKnYFW/iDarlIkmQoVJsqMoztQestSOMwALzwLDfPR7c1gBM9LfW368KUGmdx+3NKNUMLzzo7xb5x7L3zy+WB2zDDd9zsdILAVVBA/LRsqzHUL5PypP3eJAiCbhJGFv6yw6AVYjr8Yt432IkISlk+LqlXK5ZDPW106C5t9OcdsDGX/uU6DsDmunwgzSdM/G6SUjl58r0kmAw0T0AsNVPfg3G/PgUCB2lLCo8C6J9fEDR+mOu9KtFjtwKYe7r419dfNL5jaRLtOqZsWv5KOYCeClaXP4Q",
+  "signature": "UeHqrMNBZcQ8Oi0XLC39Va0FMoUk8VNQblon1d4beYlkB6UyBgb+5f+DOzGItSEoLxFSrQxQfTNCq+2H3NGyNca0XSRayEEZ0bHy5R7wB8ZuFPXRwvdO0w/Hrorjw89V8bpS/ojcN4G8W4/z/ffymaH5fmHocCx3DNwOGZkmSzCBl3IymDSm/cp0AY0a6aN2hNmtvW9AnVQ44YnXj1d6C36DsmFSGs4z+4LSpyd6vt2Hx7xoJWgzqPXqpU9CqmV4F7IkAThGA1RoMj8PXfE6F6abaPqona70Jt7KkwbUvbcjMiZkepIyLVgFqYS4FyvErEJPA1ZrhpSfLRteu27qnKoMhTJeCiSG6DT5ViviadMqsNRKeGtKq3HvYuK0js461n1bNNJMZsapE/TeE/NbWQLqiZuhuP2XJbUrBQZ0LBKMdrjHZtR+jxL/u/gXDRuDlq84ertetRbAinuFqDZM+1iOFa9ripeXjxb9bua0D6BhSFbuiHI2xgPO3VsVGRxZ",
   "releases": {
     "nilly-pc-manager-tools": {"tag":"v4.8.1","sha256":"681f1478678070ab41312fab326cf83f5f7e3120ab49abcd9ad0587d107c03d2","bytes":267283},
     "nillybatch-pro": {"tag":"v1.2.4","sha256":"201ad07b98ccdeedb446227a1dae239405f6760aff5430e9153f0f15960af1ef","bytes":54507},
-    "nillycalc-pro": {"tag":"v1.2.4","sha256":"f309c2fedbc9ce5b1abb9cc7eec1477a02a18cde36626f6bfc66bfa25fea8618","bytes":55665},
+    "nillycalc-pro": {"tag":"v1.3.0","sha256":"21dcdf320dc3779fde13869e3caf82e92d37154a33690b722e1b93a690f2e76a","bytes":85902},
     "nillyclip-pro": {"tag":"v1.3.1","sha256":"879a9c5653c903608f528ef0f4a0c62eb426e442d4165864c51f753e0336d6cd","bytes":94289},
     "nillycode-pro": {"tag":"v1.2.0","sha256":"c9329780464162d692f8df9c860038e309b73e73b708684d1bc90cfa38265861","bytes":97916},
     "nillydisk-pro": {"tag":"v1.3.1","sha256":"ecd7b029ec16b3e643a5f4d6abdd249a9c4c861fb299ac22d6d5a20c97f4baa6","bytes":90151},
