@@ -44,6 +44,16 @@ function Assert-NillyPortablePackage {
             if ($Repo -eq 'nillyshell-ai-downloads' -and $name.EndsWith('.cs', [StringComparison]::OrdinalIgnoreCase)) {
                 throw 'NillyShell AI public ZIP must not contain application source.'
             }
+            if ($name -match '\.(vbs|bat|cmd)$') {
+                $s = $entry.Open()
+                try {
+                    $hdr = New-Object byte[] 3
+                    $read = $s.Read($hdr, 0, 3)
+                    if ($read -eq 3 -and $hdr[0] -eq 0xEF -and $hdr[1] -eq 0xBB -and $hdr[2] -eq 0xBF) {
+                        throw "Portable ZIP contains UTF-8 BOM in WSH/batch script (causes WSH 800A0408): $name"
+                    }
+                } finally { $s.Dispose() }
+            }
         }
 
         $installer = 'Install_' + [IO.Path]::GetFileNameWithoutExtension($Launcher) + '.ps1'

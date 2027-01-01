@@ -31,9 +31,9 @@ if ($needBuild) {
     if (-not (Test-Path $csc)) { throw 'Δεν βρέθηκε ο .NET Framework 4.x C# compiler (csc.exe).' }
     Write-Host '  [1/2] Μεταγλώττιση NillyHub.exe (100% Native Nilly Suite Launcher)...' -ForegroundColor Yellow
     $cscArgs = @(
-        '/nologo', '/target:winexe', '/optimize+', '/utf8output', '/platform:anycpu', "/out:$exePath",
+        '/noconfig', '/nologo', '/target:winexe', '/optimize+', '/utf8output', '/platform:anycpu', "/out:$exePath",
         '/r:System.dll', '/r:System.Core.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll',
-        '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll'
+        '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll', '/r:System.Security.dll'
     )
     $catPath = Join-Path $root 'catalog.json'
     if (Test-Path $icoPath) {

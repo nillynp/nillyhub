@@ -31,8 +31,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("NillyHub")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Nilly graphics (Sotiris Christos) — https://nillygraphics.com/")]
 [assembly: AssemblyTrademark("Nilly graphics / Nillygraphics — Sotiris Christos")]
-[assembly: AssemblyVersion("1.6.28.0")]
-[assembly: AssemblyFileVersion("1.6.28.0")]
+[assembly: AssemblyVersion("1.6.29.0")]
+[assembly: AssemblyFileVersion("1.6.29.0")]
 
 namespace NillyHub
 {
@@ -226,6 +226,45 @@ namespace NillyHub
         private static void SkipWs(string s, ref int i)
         {
             while (i < s.Length && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n')) i++;
+        }
+
+        public static string SerializeStringMap(Dictionary<string, string> map)
+        {
+            StringBuilder sb = new StringBuilder(128);
+            sb.Append('{');
+            bool first = true;
+            if (map != null)
+            {
+                foreach (KeyValuePair<string, string> kv in map)
+                {
+                    if (!first) sb.Append(',');
+                    first = false;
+                    AppendJsonString(sb, kv.Key ?? "");
+                    sb.Append(':');
+                    AppendJsonString(sb, kv.Value ?? "");
+                }
+            }
+            sb.Append('}');
+            return sb.ToString();
+        }
+
+        private static void AppendJsonString(StringBuilder sb, string s)
+        {
+            sb.Append('"');
+            for (int i = 0; i < s.Length; i++)
+            {
+                char c = s[i];
+                if (c == '"') sb.Append("\\\"");
+                else if (c == '\\') sb.Append("\\\\");
+                else if (c == '\b') sb.Append("\\b");
+                else if (c == '\f') sb.Append("\\f");
+                else if (c == '\n') sb.Append("\\n");
+                else if (c == '\r') sb.Append("\\r");
+                else if (c == '\t') sb.Append("\\t");
+                else if (c < 0x20) sb.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
+                else sb.Append(c);
+            }
+            sb.Append('"');
         }
     }
 
@@ -559,9 +598,15 @@ namespace NillyHub
 
         private static readonly object ReleaseIndexLock = new object();
 
+        internal static void ConfigureTls()
+        {
+            try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)12288 | SecurityProtocolType.Tls12; }
+            catch { ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12; }
+        }
+
         static GitHubClient()
         {
-            try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls12; } catch { }
+            ConfigureTls();
         }
 
         // Clients use the public static files, not the rate-limited GitHub API.
@@ -571,6 +616,7 @@ namespace NillyHub
             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
             req.UserAgent = "NillyHub/1.6 (https://nillygraphics.com/)";
             req.AllowAutoRedirect = false;
+            req.UseDefaultCredentials = false;
             req.CachePolicy = new RequestCachePolicy(RequestCacheLevel.BypassCache);
             req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
             req.Timeout = 12000;
@@ -825,6 +871,9 @@ namespace NillyHub
                 string url = "https://raw.githubusercontent.com/" + OWNER + "/" + app.RepoName + "/main/" + app.IconFile;
                 HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
                 req.UserAgent = "NillyHub/1.6 (https://nillygraphics.com/)";
+                req.AllowAutoRedirect = false;
+                req.UseDefaultCredentials = false;
+                req.CachePolicy = new RequestCachePolicy(RequestCacheLevel.NoCacheNoStore);
                 req.Timeout = 8000;
                 req.ReadWriteTimeout = 8000;
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
@@ -912,8 +961,11 @@ namespace NillyHub
                 try
                 {
                     if (File.Exists(destination)) try { File.Delete(destination); } catch { }
+                    if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Επιτρέπονται μόνο κρυπτογραφημένες λήψεις HTTPS.");
                     HttpWebRequest request = (HttpWebRequest)WebRequest.Create(url);
                     request.UserAgent = "NillyHub/1.6 (https://nillygraphics.com/)";
+                    request.UseDefaultCredentials = false;
                     request.CachePolicy = new RequestCachePolicy(RequestCacheLevel.BypassCache);
                     request.Timeout = 20000;
                     request.ReadWriteTimeout = 20000;
@@ -1675,8 +1727,8 @@ namespace NillyHub
         private int _lastTipZone = -99;
         private const string InstallBadge = "ΕΓΚΑΤΑΣΤΑΣΗ";
 
-        private static readonly Font FontTitle = new Font("Segoe UI", 9.6f, FontStyle.Bold);
-        private static readonly Font FontSub = new Font("Segoe UI", 7.8f);
+        private static readonly Font FontTitle = new Font("Segoe UI", 10.4f, FontStyle.Bold);
+        private static readonly Font FontSub = new Font("Segoe UI", 8.6f);
         private static readonly Font FontBadge = new Font("Segoe UI", 7f, FontStyle.Bold);
 
         public SquareAppTile(SuiteApp app, ToolTip sharedTip, float scale)
@@ -1684,7 +1736,7 @@ namespace NillyHub
             App = app;
             _tip = sharedTip;
             _uiScale = scale;
-            Width = Px(172);
+            Width = Px(196);
             Height = Px(176);
             Margin = new Padding(Px(8));
             TabStop = true;
@@ -1776,16 +1828,16 @@ namespace NillyHub
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 
-            Color outerBg = _dark ? Color.FromArgb(29, 31, 32) : Color.FromArgb(248, 249, 250);
+            Color outerBg = _dark ? Color.FromArgb(20, 21, 25) : Color.FromArgb(248, 249, 250);
             Color cardBg = _dark
-                ? (_tileHover ? Color.FromArgb(42, 45, 48) : Color.FromArgb(34, 36, 38))
+                ? (_tileHover ? Color.FromArgb(44, 47, 58) : Color.FromArgb(30, 32, 39))
                 : (_tileHover ? Color.FromArgb(255, 255, 255) : Color.FromArgb(252, 253, 254));
             Color border = _tileHover
                 ? Color.FromArgb(252, 150, 31)
-                : (App.HasUpdate ? Color.FromArgb(180, 110, 26) : (_dark ? Color.FromArgb(54, 57, 61) : Color.FromArgb(218, 224, 232)));
+                : (App.HasUpdate ? Color.FromArgb(180, 110, 26) : (_dark ? Color.FromArgb(59, 64, 78) : Color.FromArgb(218, 224, 232)));
             Color fgTitle = _dark ? Color.FromArgb(242, 244, 247) : Color.FromArgb(26, 29, 33);
-            Color fgMuted = _dark ? Color.FromArgb(154, 160, 168) : Color.FromArgb(95, 104, 116);
-            Color divCol = _dark ? Color.FromArgb(47, 50, 54) : Color.FromArgb(230, 234, 240);
+            Color fgMuted = _dark ? Color.FromArgb(160, 171, 192) : Color.FromArgb(95, 104, 116);
+            Color divCol = _dark ? Color.FromArgb(54, 58, 71) : Color.FromArgb(230, 234, 240);
 
             g.Clear(outerBg);
 
@@ -1809,7 +1861,7 @@ namespace NillyHub
             }
             else if (App.IsInstalled && App.HasUpdate)
             {
-                DrawTinyPill(g, "UPDATE", Color.FromArgb(70, 42, 14), Color.FromArgb(252, 150, 31));
+                DrawTinyPill(g, "ΕΝΗΜΕΡΩΣΗ", Color.FromArgb(70, 42, 14), Color.FromArgb(252, 150, 31));
             }
             else if (App.IsInstalled)
             {
@@ -2224,6 +2276,36 @@ namespace NillyHub
     // APP RESOURCE COMPARISON DIALOG (ⓘ Nilly Suite vs Windows / Heavy Apps)
     // ========================================================================
     // Optional identity only. No account data is attached to downloads or AI requests.
+    internal static class SuitePreferences
+    {
+        internal static bool Theme(ref string owner,bool? save,bool fallback)
+        {
+            if (!save.HasValue) owner="";
+            try {
+                string root=Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"NillyHub")).FullName;
+                using(var guard=new FileStream(Path.Combine(root,"shell.lock"),FileMode.OpenOrCreate,FileAccess.Read,FileShare.Read))
+                {
+                    long slot=System.Diagnostics.Process.GetCurrentProcess().Id;
+                    guard.Lock(slot,1);
+                    string scope;
+                    if (HubIdentity.Load(out scope)=="" || scope=="") return fallback;
+                    string path=Path.Combine(root,"profiles",scope,"suite.theme");
+                    if (!save.HasValue) {
+                        owner=scope;
+                        if (!File.Exists(path)) return fallback;
+                        string value=File.ReadAllText(path,Encoding.ASCII).Trim();
+                        return value=="light" ? false : value=="dark" ? true : fallback;
+                    }
+                    if (scope!=owner) return fallback;
+                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    File.WriteAllText(path,save.Value?"dark":"light",Encoding.ASCII);
+                    return save.Value;
+                }
+            } catch(IOException) { return fallback; }
+              catch(UnauthorizedAccessException) { return fallback; }
+        }
+    }
+
     internal static class HubIdentity
     {
         private static string SessionFile
@@ -2233,30 +2315,52 @@ namespace NillyHub
         public static bool Remembered { get { return File.Exists(SessionFile); } }
         public static void Forget()
         {
-            if (Remembered) File.Delete(SessionFile);
+            if (!Remembered) return;
+            try
+            {
+                long len = new FileInfo(SessionFile).Length;
+                if (len > 0 && len <= 4096)
+                {
+                    using (var fs = new FileStream(SessionFile, FileMode.Open, FileAccess.Write, FileShare.None))
+                    {
+                        byte[] zeros = new byte[len];
+                        fs.Write(zeros, 0, zeros.Length);
+                        fs.Flush();
+                    }
+                }
+            }
+            catch { }
+            try { if (File.Exists(SessionFile)) File.Delete(SessionFile); } catch { }
         }
         public static void Remember(string token,string scope)
         {
             if (!Regex.IsMatch(token,@"\A[a-f0-9]{64}\z") || !Regex.IsMatch(scope,@"\A[a-f0-9]{64}\z")) throw new InvalidDataException();
-            var value=token+"|"+scope+"|"+DateTime.UtcNow.AddDays(14).AddMinutes(-1).Ticks;
-            byte[] data=ProtectedData.Protect(Encoding.ASCII.GetBytes(value),null,DataProtectionScope.CurrentUser);
+            byte[] plain=Encoding.ASCII.GetBytes(token+"|"+scope+"|"+DateTime.UtcNow.AddDays(14).AddMinutes(-1).Ticks);
+            byte[] data;
+            try { data=ProtectedData.Protect(plain,null,DataProtectionScope.CurrentUser); }
+            finally { Array.Clear(plain,0,plain.Length); }
             Directory.CreateDirectory(Path.GetDirectoryName(SessionFile));
             var temp=SessionFile+"."+Guid.NewGuid().ToString("N");
             try { File.WriteAllBytes(temp,data); if(Remembered) File.Replace(temp,SessionFile,null); else File.Move(temp,SessionFile); }
-            finally { if(File.Exists(temp)) File.Delete(temp); }
+            finally { Array.Clear(data,0,data.Length); if(File.Exists(temp)) File.Delete(temp); }
         }
-        public static string Load()
+        public static string Load() { string scope; return Load(out scope); }
+        public static string Load(out string scope)
         {
+            scope="";
             if (!Remembered) return "";
             try
             {
                 if (new FileInfo(SessionFile).Length>4096) return "";
-                string t=Encoding.ASCII.GetString(ProtectedData.Unprotect(File.ReadAllBytes(SessionFile),null,DataProtectionScope.CurrentUser));
-                var parts=t.Split('|');
+                byte[] cipher=File.ReadAllBytes(SessionFile);
+                byte[] plain=ProtectedData.Unprotect(cipher,null,DataProtectionScope.CurrentUser);
+                string[] parts;
+                try { parts=Encoding.ASCII.GetString(plain).Split('|'); }
+                finally { Array.Clear(plain,0,plain.Length); }
                 long ticks;
                 if (parts.Length==3 && Regex.IsMatch(parts[0],@"\A[a-f0-9]{64}\z") &&
                     Regex.IsMatch(parts[1],@"\A[a-f0-9]{64}\z") && long.TryParse(parts[2],out ticks) &&
-                    ticks>DateTime.UtcNow.Ticks && ticks<=DateTime.MaxValue.Ticks) return parts[0];
+                    ticks>DateTime.UtcNow.Ticks && ticks<=DateTime.MaxValue.Ticks) { scope=parts[1]; return parts[0]; }
             }
             catch (CryptographicException) { }
             catch (IOException) { }
@@ -2266,19 +2370,20 @@ namespace NillyHub
 
         public static Dictionary<string, object> Post(string action, Dictionary<string,string> data)
         {
-            // Older .NET Framework defaults can reject HTTPS before GitHubClient is initialized.
-            if (ServicePointManager.SecurityProtocol != 0 && (ServicePointManager.SecurityProtocol & SecurityProtocolType.Tls12) == 0)
-                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+            GitHubClient.ConfigureTls();
             var req=(HttpWebRequest)WebRequest.Create("https://nillygraphics.com/wp-json/nillyhub/v1/"+action);
-            req.Method="POST"; req.AllowAutoRedirect=false;
+            req.Method="POST"; req.AllowAutoRedirect=false; req.UseDefaultCredentials=false;
             req.Timeout=req.ReadWriteTimeout=15000;
             req.ContentType="application/json; charset=utf-8";
             req.UserAgent="NillyHub/"+Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
             req.CachePolicy=new RequestCachePolicy(RequestCacheLevel.NoCacheNoStore);
-            var json=new System.Web.Script.Serialization.JavaScriptSerializer();
-            byte[] payload=Encoding.UTF8.GetBytes(json.Serialize(data));
+            byte[] payload=Encoding.UTF8.GetBytes(MiniJson.SerializeStringMap(data));
             req.ContentLength=payload.Length;
-            using (var stream=req.GetRequestStream()) stream.Write(payload,0,payload.Length);
+            try
+            {
+                using (var stream=req.GetRequestStream()) stream.Write(payload,0,payload.Length);
+            }
+            finally { Array.Clear(payload,0,payload.Length); }
             HttpWebResponse response;
             try { response=(HttpWebResponse)req.GetResponse(); }
             catch(WebException ex)
@@ -2332,15 +2437,16 @@ namespace NillyHub
         private string browserProof="";
         private bool googleReady;
         private readonly ConsentBox accept;
-        private readonly LinkLabel terms;
+        private readonly LinkLabel terms,logoutAll,adminAccounts,adminReviews;
         private readonly Action<string,string> save;
         private readonly Func<string,Dictionary<string,string>,Dictionary<string,object>> post;
-        private string token,email="",challenge="";
-        private bool signup,pending;
+        private string token,email="",challenge="",role="";
+        private bool signup,pending,googleChecked;
+        private string registration="";
         private readonly float scale;
         private readonly bool dark;
         private readonly Color ink,muted,edge,well,accent;
-        private readonly Font strong,regular,large,small;
+        private readonly Font strong,regular,large,small,badgeFont;
         private readonly Bitmap logo;
         private Rectangle field,rail;
         private int Px(int units){return (int)Math.Round(units*scale);}
@@ -2377,6 +2483,7 @@ namespace NillyHub
             regular=new Font("Segoe UI",Px(15),FontStyle.Regular,GraphicsUnit.Pixel);
             small=new Font("Segoe UI",Px(13),FontStyle.Regular,GraphicsUnit.Pixel);
             large=new Font("Segoe UI",Px(25),FontStyle.Bold,GraphicsUnit.Pixel);
+            badgeFont=new Font("Segoe UI",Px(11),FontStyle.Bold,GraphicsUnit.Pixel);
             logo=IconLoader.LoadEmbeddedResourceIcon("NillyHub.ico",Px(32));
             ClientSize=new Size(Px(458),Px(540));
             int x=Px(30),w=ClientSize.Width-2*x;
@@ -2409,7 +2516,16 @@ namespace NillyHub
             terms=new LinkLabel {Text="Όροι χρήσης και απόρρητο ↗",Font=small,TabIndex=6,
                 LinkColor=muted,ActiveLinkColor=accent,TextAlign=ContentAlignment.MiddleCenter,LinkBehavior=LinkBehavior.HoverUnderline};
             terms.LinkClicked+=delegate {MainForm.OpenTerms();};
-            Controls.AddRange(new Control[]{input,accept,terms});
+            logoutAll=new LinkLabel {Text="Αποσύνδεση από όλες τις συσκευές",Font=small,TabIndex=7,Visible=false,
+                LinkColor=muted,ActiveLinkColor=accent,TextAlign=ContentAlignment.MiddleCenter,LinkBehavior=LinkBehavior.HoverUnderline};
+            logoutAll.LinkClicked+=delegate { if(!pending && token.Length>0) Request("logout-all"); };
+            adminAccounts=new LinkLabel {Text="Διαχείριση λογαριασμών ↗",Font=small,TabIndex=8,Visible=false,
+                LinkColor=accent,ActiveLinkColor=ink,TextAlign=ContentAlignment.MiddleCenter,LinkBehavior=LinkBehavior.HoverUnderline};
+            adminAccounts.LinkClicked+=delegate { try { Process.Start(new ProcessStartInfo("https://nillygraphics.com/wp-admin/users.php?page=nillyhub-accounts"){UseShellExecute=true}); } catch { } };
+            adminReviews=new LinkLabel {Text="Κριτικές πελατών ↗",Font=small,TabIndex=8,Visible=false,
+                LinkColor=accent,ActiveLinkColor=ink,TextAlign=ContentAlignment.MiddleCenter,LinkBehavior=LinkBehavior.HoverUnderline};
+            adminReviews.LinkClicked+=delegate { try { Process.Start(new ProcessStartInfo("https://nillygraphics.com/wp-admin/admin.php?page=nilly-purchase-reviews"){UseShellExecute=true}); } catch { } };
+            Controls.AddRange(new Control[]{input,accept,terms,logoutAll,adminAccounts,adminReviews});
             submit=ButtonFor("",AkKind.Primary,AkIcon.None);submit.TabIndex=4;
             change=ButtonFor("",AkKind.Ghost,AkIcon.ChevLeft);change.TabIndex=5;
             google=ButtonFor("Συνέχεια με Google",AkKind.Secondary,AkIcon.Google);
@@ -2427,19 +2543,25 @@ namespace NillyHub
             };
             AcceptButton=submit;
             Shown+=delegate {
-                if(token.Length>0) Request("session"); else input.Focus();
-                ThreadPool.QueueUserWorkItem(delegate {
-                    try {
-                        var result=post("google-status",new Dictionary<string,string>());
-                        if((string)result["status"]=="ready")BeginInvoke(new Action(delegate {
-                            if(IsDisposed||Disposing)return;
-                            googleReady=true;
-                            if(!pending && token=="" && challenge==""){email=input.Text;Render("");input.SelectionStart=input.TextLength;}
-                        }));
-                    } catch { }
-                });
+                if(token.Length>0) Request("session");
+                else { input.Focus(); ProbeGoogle(); }
             };
             Render("");
+        }
+        private void ProbeGoogle()
+        {
+            if(googleChecked) return;
+            googleChecked=true;
+            ThreadPool.QueueUserWorkItem(delegate {
+                try {
+                    var result=post("google-status",new Dictionary<string,string>());
+                    if((string)result["status"]=="ready")BeginInvoke(new Action(delegate {
+                        if(IsDisposed||Disposing)return;
+                        googleReady=true;
+                        if(!pending && token=="" && challenge=="" && registration==""){email=input.Text;Render("");input.SelectionStart=input.TextLength;}
+                    }));
+                } catch { }
+            });
         }
         private void SwitchMode(bool create)
         {
@@ -2448,25 +2570,28 @@ namespace NillyHub
         }
         private void ClearWarning()
         {
-            if(status.ForeColor==accent){ status.Text=signup&&challenge==""?googleReady?"Για την εγγραφή χρειάζεται επιβεβαίωση.":"Θα λάβεις έναν κωδικό επιβεβαίωσης στο email σου.":""; status.ForeColor=muted; }
+            if(status.ForeColor==accent){ status.Text=registration!=""?"Η επιβεβαίωση ισχύει για 3 λεπτά.":signup&&challenge==""?googleReady?"Για την εγγραφή χρειάζεται επιβεβαίωση.":"Θα λάβεις έναν κωδικό επιβεβαίωσης στο email σου.":""; status.ForeColor=muted; }
         }
         private void Warning(string text) { status.Text=text; status.ForeColor=accent; }
         private void Render(string message)
         {
             bool member=token!="", verify=challenge!="";
-            bool tabs=!member&&!verify;
+            bool consent=registration!="";
+            bool tabs=!member&&!verify&&!consent;
+            input.Visible=caption.Visible=!consent;
             bool browser=browserProof!="";
             int x=Px(30),w=ClientSize.Width-2*x;
             loginTab.Visible=signupTab.Visible=tabs;
             loginTab.Active=!signup;signupTab.Active=signup;
             loginTab.Invalidate();signupTab.Invalidate();
-            heading.Text=member?"Ο λογαριασμός μου":browser?"Σύνδεση με Google":verify?"Έλεγξε το email σου":signup?"Δημιουργία λογαριασμού":"Καλώς ήρθες";
+            heading.Text=consent?"Ολοκλήρωση εγγραφής":member?"Ο λογαριασμός μου":browser?"Σύνδεση με Google":verify?"Έλεγξε το email σου":signup?"Δημιουργία λογαριασμού":"Καλώς ήρθες";
             int top=tabs?151:86;
             heading.SetBounds(x,Px(top),w,Px(38));
-            notice.Text=member?"Nilly Graphics  /  NillyHub":browser?"Ολοκλήρωσε τη σύνδεση στον browser και γράψε εδώ τον κωδικό που εμφανίζεται στο nillygraphics.com.":verify?"Στείλαμε έναν κωδικό στο "+email:
+            bool isAdmin=member && role=="admin";
+            notice.Text=consent?"Η ταυτότητά σου επιβεβαιώθηκε. Αποδέξου τους όρους για να δημιουργήσεις λογαριασμό και να συνδεθείς.":member?("Nilly Graphics  /  NillyHub"+(isAdmin?"  ·  Διαχειριστής":"")):browser?"Ολοκλήρωσε τη σύνδεση στον browser και γράψε εδώ τον κωδικό που εμφανίζεται στο nillygraphics.com.":verify?"Στείλαμε έναν κωδικό στο "+email:
                 googleReady?(signup?"Δημιούργησε δωρεάν λογαριασμό με το email σου ή με Google.":"Συνδέσου με κωδικό μίας χρήσης στο email σου ή με τον λογαριασμό σου Google."):
                 signup?"Με το email σου δημιουργείς δωρεάν λογαριασμό Nilly Graphics.":"Συνδέσου με τον λογαριασμό Nilly Graphics μέσω email, χωρίς κωδικό πρόσβασης.";
-            int noticeHeight=verify?68:member?32:50;
+            int noticeHeight=consent?68:verify?68:member?32:50;
             notice.SetBounds(x,Px(top+42),w,Px(noticeHeight));
             int labelTop=top+noticeHeight+58;
             caption.Text=member?"Email λογαριασμού":verify?"Κωδικός επιβεβαίωσης":"Διεύθυνση email";
@@ -2478,31 +2603,44 @@ namespace NillyHub
             input.Text=verify?"":email;
             input.AccessibleName=caption.Text;
             if(!member) Native.SetCueBanner(input,verify?"8 ψηφία":"name@example.com");
-            int y=labelTop+90;
-            accept.Visible=tabs&&signup;
-            if(tabs&&signup){accept.SetBounds(x,Px(y),w,Px(28));y+=36;}
-            submit.Text=member?"Αποσύνδεση":verify?"Επιβεβαίωση κωδικού":"Συνέχεια με email";
+            if(consent) field=Rectangle.Empty;
+            int y=consent?labelTop:labelTop+90;
+            accept.Visible=consent||(tabs&&signup);
+            if(consent||(tabs&&signup)){accept.SetBounds(x,Px(y),w,Px(28));y+=36;}
+            submit.Text=consent?"Εγγραφή και σύνδεση":member?"Αποσύνδεση":verify?"Επιβεβαίωση κωδικού":"Συνέχεια με email";
             submit.Icon=member?AkIcon.Unlock:AkIcon.None;
             submit.Kind=member?AkKind.Secondary:AkKind.Primary;
             submit.SetBounds(x,Px(y+9),w,Px(48));
             y+=65;
             google.Visible=tabs&&googleReady;
             if(tabs&&googleReady){google.SetBounds(x,Px(y+25),w,Px(48));y+=80;}
-            status.SetBounds(x,Px(y),w,Px(44));
             status.TextAlign=ContentAlignment.MiddleCenter;
             status.ForeColor=muted;
             status.Text=message.Length>0?message:member?"":verify?"Ο κωδικός ισχύει για 10 λεπτά.":signup?googleReady?"Για την εγγραφή χρειάζεται επιβεβαίωση.":"Θα λάβεις έναν κωδικό επιβεβαίωσης στο email σου.":"Οι δωρεάν λήψεις είναι διαθέσιμες και χωρίς σύνδεση.";
-            terms.Visible=tabs;
-            terms.SetBounds(x,Px(y+48),w,Px(26));
-            change.Visible=!tabs;
+            int statusH=Math.Max(Px(46),TextRenderer.MeasureText(status.Text.Length>0?status.Text:" ",small,new Size(Math.Max(1,w),int.MaxValue),TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height+Px(12));
+            status.SetBounds(x,Px(y),w,statusH);
+            int curY=Px(y)+statusH+Px(8);
+            terms.Visible=tabs||consent;
+            if(terms.Visible){ terms.SetBounds(x,curY,w,Px(26)); curY+=Px(32); }
+            change.Visible=!tabs&&!consent;
             change.Text=member?"Ανανέωση στοιχείων":browser?"Επιστροφή":"Αλλαγή email";
             change.Icon=member?AkIcon.Refresh:AkIcon.ChevLeft;
-            change.SetBounds(x,Px(y+46),w,Px(34));
+            if(change.Visible){ change.SetBounds(x,curY,w,Px(36)); curY+=Px(42); }
+            logoutAll.Visible=member;
+            if(logoutAll.Visible){ logoutAll.SetBounds(x,curY,w,Px(24)); curY+=Px(28); }
+            adminAccounts.Visible=adminReviews.Visible=isAdmin;
+            if(isAdmin)
+            {
+                int halfW=(w-Px(8))/2;
+                adminAccounts.SetBounds(x,curY+Px(2),halfW,Px(24));
+                adminReviews.SetBounds(x+halfW+Px(8),curY+Px(2),w-halfW-Px(8),Px(24));
+                curY+=Px(30);
+            }
             int old=Height;
-            Height=Px(y+99);
+            Height=curY+Px(16);
             if(Visible && Owner!=null) { var area=Screen.FromControl(Owner).WorkingArea; Top=Math.Max(area.Top,Math.Min(area.Bottom-Height,Top+(old-Height)/2)); }
-            using(var path=IconLoader.RoundRectF(0,0,Width,Height,Px(20))) Region=new Region(path);
-            if(!member && IsHandleCreated){input.Focus();input.SelectAll();}
+            using(var path=IconLoader.RoundRectF(0,0,Width,Height,Px(20))) { var prev=Region; Region=new Region(path); if(prev!=null) prev.Dispose(); }
+            if(!member && !consent && IsHandleCreated){input.Focus();input.SelectAll();}
             Invalidate(true);
         }
         protected override void OnMouseDown(MouseEventArgs e)
@@ -2525,7 +2663,19 @@ namespace NillyHub
                 TextRenderer.DrawText(g,"ή",small,new Rectangle(cx-Px(16),cy-Px(12),Px(32),Px(24)),muted,TextFormatFlags.VerticalCenter|TextFormatFlags.HorizontalCenter);
             }
             if(logo!=null)g.DrawImage(logo,Px(29),Px(21),Px(32),Px(32));
-            TextRenderer.DrawText(g,"Nilly Graphics",strong,new Rectangle(Px(68),Px(18),Px(175),Px(36)),ink,TextFormatFlags.VerticalCenter|TextFormatFlags.Left);
+            TextRenderer.DrawText(g,"Nilly Graphics",strong,new Rectangle(Px(68),Px(18),Px(165),Px(36)),ink,TextFormatFlags.VerticalCenter|TextFormatFlags.Left);
+            if(token!="" && role=="admin")
+            {
+                Rectangle br=new Rectangle(Width-Px(168),Px(24),Px(102),Px(24));
+                using(var pill=IconLoader.RoundRectF(br.X,br.Y,br.Width,br.Height,Px(12)))
+                using(var fill=new SolidBrush(dark?Color.FromArgb(62,40,14):Color.FromArgb(255,241,222)))
+                using(var borderPen=new Pen(accent,1f))
+                {
+                    g.FillPath(fill,pill); g.DrawPath(borderPen,pill);
+                }
+                TextRenderer.DrawText(g,"ΔΙΑΧΕΙΡΙΣΤΗΣ",badgeFont,br,accent,TextFormatFlags.VerticalCenter|TextFormatFlags.HorizontalCenter|TextFormatFlags.NoPrefix);
+            }
+            if(registration!="")return;
             using(var bg=new SolidBrush(well))
             using(var line=new Pen(input.Focused&&!input.ReadOnly?accent:edge,Math.Max(1f,scale)))
             using(var outline=IconLoader.RoundRectF(field.X,field.Y,field.Width-1,field.Height-1,Px(11)))
@@ -2544,13 +2694,17 @@ namespace NillyHub
         protected override void Dispose(bool disposing)
         {
             base.Dispose(disposing);
-            if(disposing && strong!=null){strong.Dispose();regular.Dispose();large.Dispose();small.Dispose();if(logo!=null)logo.Dispose();}
+            if(disposing && strong!=null){strong.Dispose();regular.Dispose();large.Dispose();small.Dispose();badgeFont.Dispose();if(logo!=null)logo.Dispose();}
         }
 
         private void Submit()
         {
             if (pending) return;
             if (token.Length!=0) { Request("logout"); return; }
+            if (registration!="") {
+                if(!accept.Checked) { Warning("Για εγγραφή χρειάζεται αποδοχή των όρων."); return; }
+                Request("complete-signup"); return;
+            }
             if (challenge.Length>0)
             {
                 if (!Regex.IsMatch(input.Text,@"\A[0-9]{8}\z")) { Warning("Χρειάζονται 8 ψηφία."); return; }
@@ -2566,11 +2720,15 @@ namespace NillyHub
         {
             if(pending) return;
             pending=true;
-            google.Enabled=loginTab.Enabled=signupTab.Enabled=submit.Enabled=change.Enabled=input.Enabled=accept.Enabled=false;
+            google.Enabled=loginTab.Enabled=signupTab.Enabled=submit.Enabled=change.Enabled=input.Enabled=accept.Enabled=logoutAll.Enabled=false;
             status.ForeColor=muted; status.Text="Σύνδεση με nillygraphics.com…";
             {
                 var fields=new Dictionary<string,string>();
-                if(action=="logout" || action=="session") fields["token"]=token;
+                if(action=="logout" || action=="logout-all" || action=="session") fields["token"]=token;
+                else if (action=="complete-signup") {
+                    fields["ticket"]=registration;
+                    fields["terms"]="accepted";
+                }
                 else
                 {
                     if(action=="google-exchange"){fields["proof"]=browserProof;fields["challenge"]=challenge;fields["code"]=input.Text;}
@@ -2606,15 +2764,26 @@ namespace NillyHub
                         challenge=(string)answer["challenge"];
                         Render("Ισχύει για 10 λεπτά. Για νέο κωδικό επίλεξε Αλλαγή email μετά από ένα λεπτό."); break;
                     case "signed_in":
-                        if(action=="verify" || action=="google-exchange") { browserProof="";string session=(string)answer["token"]; save(session,(string)answer["scope"]); token=session; }
-                        email=(string)answer["email"]; challenge=""; signup=false;
+                        if(action=="verify" || action=="google-exchange" || action=="complete-signup") { browserProof=registration="";string session=(string)answer["token"]; save(session,(string)answer["scope"]); token=session; }
+                        email=(string)answer["email"];
+                        object roleObj;
+                        role=(answer.TryGetValue("role",out roleObj) && (roleObj as string)=="admin")?"admin":"";
+                        challenge=""; signup=false;
+                        if(action!="session"){ DialogResult=DialogResult.OK; return; }
                         Render("Η σύνδεση αποθηκεύτηκε σε αυτόν τον λογαριασμό Windows για έως 14 ημέρες."); break;
                     case "expired":
                     case "signed_out":
-                        save("",""); token=email=challenge=""; signup=accept.Checked=false;
-                        Render("Η σύνδεση έκλεισε."); break;
+                        save("",""); token=email=challenge=role=""; signup=accept.Checked=false;
+                        ProbeGoogle();
+                        Render(action=="logout-all"?"Έγινε αποσύνδεση από όλες τις συσκευές.":"Η σύνδεση έκλεισε."); break;
                     case "signup_needed":
-                        challenge=browserProof=""; signup=true; Render("Δεν υπάρχει λογαριασμός. Έλεγξε τους όρους και ζήτησε νέο κωδικό για εγγραφή."); break;
+                        string ticket=(string)answer["ticket"];
+                        if(!Regex.IsMatch(ticket,@"\A[a-f0-9]{64}\z")) throw new IOException();
+                        challenge=browserProof=""; signup=true; accept.Checked=false;
+                        registration=ticket; Render("Η επιβεβαίωση ισχύει για 3 λεπτά."); break;
+                    case "registration_expired":
+                        registration=""; accept.Checked=false;
+                        Render("Η επιβεβαίωση έληξε. Ζήτησε νέο κωδικό για εγγραφή."); break;
                     case "invalid_code":
                         Render("Ο κωδικός είναι λάθος ή έχει λήξει. Δοκίμασε ξανά."); break;
                     case "limited": status.Text="Έγιναν πολλές προσπάθειες. Δοκίμασε αργότερα."; break;
@@ -2625,9 +2794,9 @@ namespace NillyHub
             catch(Exception)
             {
                 if(IsDisposed || Disposing) return;
-                if(action=="logout")
+                if(action=="logout" || action=="logout-all")
                 {
-                    try { save("",""); token=email=challenge=""; Render("Έγινε τοπική αποσύνδεση. Ο διακομιστής δεν απάντησε."); }
+                    try { save("",""); token=email=challenge=role=""; ProbeGoogle(); Render("Έγινε τοπική αποσύνδεση. Ο διακομιστής δεν απάντησε."); }
                     catch { status.Text="Δεν ήταν δυνατή η διαγραφή της τοπικής σύνδεσης."; }
                 }
                 else status.Text="Αποτυχία σύνδεσης ή αποθήκευσης. Δοκίμασε ξανά.";
@@ -2636,8 +2805,9 @@ namespace NillyHub
             {
                 if(!IsDisposed && !Disposing)
                 {
-                    google.Enabled=loginTab.Enabled=signupTab.Enabled=submit.Enabled=change.Enabled=input.Enabled=accept.Enabled=true;
-                    if(token.Length==0) input.Focus();
+                    google.Enabled=loginTab.Enabled=signupTab.Enabled=submit.Enabled=change.Enabled=input.Enabled=accept.Enabled=logoutAll.Enabled=true;
+                    if(registration!="") accept.Focus();
+                    else if(token.Length==0) input.Focus();
                 }
                 pending=false;
             }
@@ -2969,8 +3139,8 @@ namespace NillyHub
     internal sealed class MainForm : Form
     {
         private static readonly Font FontBrand = new Font("Segoe UI", 11.5f, FontStyle.Bold);
-        private static readonly Font FontSub = new Font("Segoe UI", 7.8f);
-        private static readonly Font FontPill = new Font("Segoe UI", 8.3f, FontStyle.Bold);
+        private static readonly Font FontSub = new Font("Segoe UI", 8.6f);
+        private static readonly Font FontPill = new Font("Segoe UI", 9.5f, FontStyle.Bold);
         private static readonly Font FontInput = new Font("Segoe UI", 9f);
         private static readonly Font FontFooter = new Font("Segoe UI", 8.2f);
         private static readonly Font FontBanner = new Font("Segoe UI", 8.5f, FontStyle.Bold);
@@ -2985,7 +3155,6 @@ namespace NillyHub
         private bool _checking = false;
         private Bitmap _hubLogoBmp;
 
-        private Label _suiteBar;
         private Panel _leftBrand;
         private Panel _header;
         private Label _lblTitle, _lblCount;
@@ -2999,7 +3168,7 @@ namespace NillyHub
         private Label _emptyGrid;
         private Panel _footer;
         private Label _lblStatus, _lblCredit, _lblTerms;
-        private const string CreditText = "created by Nilly graphics (Sotiris Christos) · nillygraphics.com";
+        private const string CreditText = "nillygraphics.com";
         private AkButton _btnHubUpd, _account;
         private string _hubUpdTag;
         private System.Windows.Forms.Timer _syncTimer;
@@ -3053,6 +3222,8 @@ namespace NillyHub
             EnsureTilesForAllApps();
             ApplyFilters();
             _dark = ReadSuiteDark(true);
+            Activated += delegate { SyncTheme(); };
+            Resize += delegate { if (WindowState == FormWindowState.Minimized) Native.TrimWorkingSet(); };
             ApplyTheme();
 
             if (!smokeMode)
@@ -3099,15 +3270,6 @@ namespace NillyHub
         private void BuildUi()
         {
             // Top Comparison Banner (docked at the very top: y = 0..28)
-            _suiteBar = new Label
-            {
-                Dock = DockStyle.Top, Height = Px(28), TextAlign = ContentAlignment.MiddleCenter,
-                Font = FontBanner, UseMnemonic = false, AutoEllipsis = true,
-                Text = _apps.Count + " δωρεάν προγράμματα · 99,98% ελαφρύτερα",
-                AccessibleName = "Σύγκριση σουίτας",
-                AccessibleDescription = "Δωρεάν εργαλεία Windows (99,98% ελαφρύτερα από ~6 GB αντίστοιχων εφαρμογών)."
-            };
-            _sharedTip.SetToolTip(_suiteBar, "~6 GB → " + _suiteSizeLabel + " · 0€ MIT");
 
             // Header groups reflow based on their measured width, with a native menu at compact widths.
             _header = new Panel { Dock = DockStyle.Top, Height = Px(56) };
@@ -3121,8 +3283,8 @@ namespace NillyHub
             _btnTheme = MkPill("", 34, AkKind.Secondary, AkIcon.Sun, delegate { _dark = !_dark; SaveSuiteDark(_dark); ApplyTheme(); });
             _btnTheme.AccessibleName = "Αλλαγή εμφάνισης (σκούρα ή φωτεινή)";
             _btnWinSwap = MkPill("Windows", 98, AkKind.Secondary, AkIcon.Swap, delegate { OpenWindowsSwitchWizard(); });
-            _btnSuiteAll = MkPill("Σουίτα & Win Defaults", 178, AkKind.AccentOutline, AkIcon.Download, delegate { InstallOrUpdateFullSuite(); });
-            _btnCheck = MkPill("Sync", 74, AkKind.Secondary, AkIcon.Refresh, delegate { CheckGitHubUpdatesAsync(true); });
+            _btnSuiteAll = MkPill("Διαχείριση σουίτας", 178, AkKind.AccentOutline, AkIcon.Download, delegate { InstallOrUpdateFullSuite(); });
+            _btnCheck = MkPill("Συγχρονισμός", 74, AkKind.Secondary, AkIcon.Refresh, delegate { CheckGitHubUpdatesAsync(true); });
             _btnMore = MkPill("⋯", 38, AkKind.Secondary, AkIcon.None, delegate { ShowMoreMenu(); });
             _btnMore.AccessibleName = "Περισσότερες ενέργειες";
             _btnMore.PreviewKeyDown += delegate(object sender, PreviewKeyDownEventArgs e)
@@ -3134,10 +3296,12 @@ namespace NillyHub
                 ShowMoreMenu();
             };
 
-            _txtSearch = new TextBox { Width = Px(140), BorderStyle = BorderStyle.FixedSingle, Font = FontInput, AccessibleName = "Αναζήτηση εφαρμογών" };
+            _txtSearch = new TextBox { Width = Px(140), BorderStyle = BorderStyle.None, Font = FontInput, AccessibleName = "Αναζήτηση εφαρμογών" };
             _txtSearch.TextChanged += delegate { ApplyFilters(false); };
+            _txtSearch.GotFocus += delegate { _header.Invalidate(); };
+            _txtSearch.LostFocus += delegate { _header.Invalidate(); };
 
-            _btnFUpd = MkPill("Updates", 84, AkKind.Tab, AkIcon.None, delegate { _filterMode = "updates"; ApplyFilters(false); StylePills(); });
+            _btnFUpd = MkPill("Ενημερώσεις", 84, AkKind.Tab, AkIcon.None, delegate { _filterMode = "updates"; ApplyFilters(false); StylePills(); });
             _btnFInst = MkPill("Τοπικά", 90, AkKind.Tab, AkIcon.None, delegate { _filterMode = "installed"; ApplyFilters(false); StylePills(); });
             _btnFAll = MkPill("Όλα", 78, AkKind.Tab, AkIcon.None, delegate { _filterMode = "all"; ApplyFilters(false); StylePills(); });
             _filters = new[] { _btnFAll, _btnFInst, _btnFUpd };
@@ -3175,18 +3339,26 @@ namespace NillyHub
             _header.Controls.AddRange(new Control[] { _leftBrand, _btnFAll, _btnFInst, _btnFUpd, _txtSearch, _btnCheck, _btnSuiteAll, _btnWinSwap, _btnMore, _btnTheme });
             _header.Paint += delegate(object s, PaintEventArgs pe)
             {
-                using (Pen p = new Pen(_dark ? Color.FromArgb(54, 57, 61) : Color.FromArgb(222, 226, 232)))
+                using (Pen p = new Pen(_dark ? Color.FromArgb(59, 64, 78) : Color.FromArgb(222, 226, 232)))
                     pe.Graphics.DrawLine(p, 0, _header.Height - 1, _header.Width, _header.Height - 1);
+                var g=pe.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
+                int x=_txtSearch.Left-Px(34),y=_txtSearch.Top+_txtSearch.Height/2;
+                using(var curve=AkDraw.RoundRect(x+.5f,y-Px(17)+.5f,_txtSearch.Width+Px(46)-1,Px(34)-1,Px(10)))
+                using(var b=new SolidBrush(_txtSearch.BackColor))
+                using(var edge=new Pen(_txtSearch.Focused?Color.FromArgb(252,150,31):(_dark?Color.FromArgb(68,74,91):Color.FromArgb(191,203,219)))){
+                    g.FillPath(b,curve);g.DrawPath(edge,curve);
+                }
+                AkDraw.DrawIcon(g,AkIcon.Search,x+Px(17),y,Px(15),_lblCount.ForeColor);
             };
             _header.ClientSizeChanged += delegate { LayoutResponsiveHeader(); _header.Invalidate(); };
             foreach (AkButton button in new[] { _btnFAll, _btnFInst, _btnFUpd, _btnSuiteAll })
                 button.TextChanged += delegate { LayoutResponsiveHeader(); };
 
             // Minimal Footer (docked at bottom)
-            _footer = new Panel { Dock = DockStyle.Bottom, Height = Px(32) };
+            _footer = new Panel { Dock = DockStyle.Bottom, Height = Px(48) };
             _footer.Paint += delegate(object s, PaintEventArgs pe)
             {
-                using (Pen p = new Pen(_dark ? Color.FromArgb(54, 57, 61) : Color.FromArgb(222, 226, 232)))
+                using (Pen p = new Pen(_dark ? Color.FromArgb(59, 64, 78) : Color.FromArgb(222, 226, 232)))
                     pe.Graphics.DrawLine(p, 0, 0, _footer.Width, 0);
             };
             _lblStatus = new Label { TextAlign = ContentAlignment.MiddleLeft, Font = FontFooter, UseMnemonic = false, AutoEllipsis = true, Text = "Έτοιμο" };
@@ -3202,7 +3374,7 @@ namespace NillyHub
             _lblTerms = new Label { Name = "lblTerms", TextAlign = ContentAlignment.MiddleRight, Font = FontFooter, Cursor = Cursors.Hand, UseMnemonic = false, ForeColor = Color.FromArgb(142, 150, 165), Text = "Όροι & Άδεια (MIT)" };
             _lblTerms.Click += delegate { OpenTerms(); };
             _sharedTip.SetToolTip(_lblTerms, "Όροι Χρήσης, Άδεια MIT (0€) & Πολιτική Απορρήτου — nillygraphics.com");
-            _account=MkPill(HubIdentity.Remembered?"Λογαριασμός":"Σύνδεση / Εγγραφή",152,AkKind.Secondary,AkIcon.Lock,delegate {
+            _account=MkPill(HubIdentity.Load()!=""?"Λογαριασμός":"Σύνδεση / Εγγραφή",152,AkKind.Secondary,AkIcon.Person,delegate {
                 try {
                     string root=Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"NillyHub")).FullName;
                     using(var lease=new FileStream(Path.Combine(root,"shell.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None))
@@ -3214,10 +3386,12 @@ namespace NillyHub
                         },HubIdentity.Post)) dialog.ShowDialog(this);
                     }
                 }
-                catch(IOException) { MessageBox.Show(this,"Κλείσε το NillyShell AI πριν αλλάξεις λογαριασμό.","NillyHub"); }
+                catch(IOException) { MessageBox.Show(this,"Κλείσε τις ανοιχτές εφαρμογές της Nilly Suite (π.χ. NillyShell AI, NillyClip Pro, PC Manager) πριν αλλάξεις λογαριασμό.","NillyHub"); }
                 catch(UnauthorizedAccessException) { MessageBox.Show(this,"Δεν υπάρχει πρόσβαση στο τοπικό προφίλ.","NillyHub"); }
-                _account.Text=HubIdentity.Remembered?"Λογαριασμός":"Σύνδεση / Εγγραφή";
+                SyncTheme();
+                _account.Text=HubIdentity.Load()!=""?"Λογαριασμός":"Σύνδεση / Εγγραφή";
                 LayoutResponsiveFooter();
+                Native.TrimWorkingSet();
             });
             _account.Name="hubAccount";
             _account.Hint="Προαιρετικός λογαριασμός Nilly Graphics";
@@ -3248,8 +3422,6 @@ namespace NillyHub
             Controls.Add(_grid);
             Controls.Add(_footer);
             Controls.Add(_header);
-            Controls.Add(_suiteBar);
-
             LayoutResponsiveHeader();
             LayoutResponsiveFooter();
             LayoutGridPadding();
@@ -3262,7 +3434,7 @@ namespace NillyHub
             _header.SuspendLayout();
             try
             {
-                int pad = Px(14), gap = Px(6), groupGap = Px(12), top = Px(9);
+                int pad = Px(20), gap = Px(8), groupGap = Px(16), top = Px(14);
                 int content = Math.Max(1, _header.ClientSize.Width - pad * 2);
                 int right = pad + content;
                 _btnCheck.Width = PillWidth(_btnCheck, 74);
@@ -3281,7 +3453,7 @@ namespace NillyHub
                     filtersWidth = GroupWidth(_filters, gap);
                 }
                 int actionsWidth = GroupWidth(_actions, gap);
-                int minSearch = Px(118);
+                int minSearch = Px(172);
                 bool wide = brandWidth + filtersWidth + actionsWidth + minSearch + groupGap * 2 + gap <= content;
                 bool compact = brandWidth + groupGap + actionsWidth > content;
                 AkButton[] actions = compact ? _compactActions : _actions;
@@ -3305,7 +3477,7 @@ namespace NillyHub
                 _leftBrand.SetBounds(pad, top, brandWidth, Px(36));
                 _lblTitle.Width = _lblCount.Width = Math.Max(1, brandWidth - _lblTitle.Left);
 
-                int row = Math.Max(Px(28), _txtSearch.PreferredHeight);
+                int row = Math.Max(Px(36), _txtSearch.PreferredHeight + Px(8));
                 int firstHeight = Math.Max(row, _leftBrand.Height);
                 int topButtons = top + (firstHeight - row) / 2;
                 int tab = 0;
@@ -3323,7 +3495,8 @@ namespace NillyHub
                 }
                 int searchW = Math.Max(1, searchRight - searchLeft);
                 if (wide) searchW = Math.Min(Px(244), searchW);
-                _txtSearch.SetBounds(searchLeft, searchTop + (row - _txtSearch.PreferredHeight) / 2, searchW, _txtSearch.PreferredHeight);
+                _txtSearch.SetBounds(searchLeft+Px(34), searchTop + (row - _txtSearch.PreferredHeight) / 2, Math.Max(1,searchW-Px(46)), _txtSearch.PreferredHeight);
+                _header.Invalidate();
                 _txtSearch.TabIndex = tab++;
                 if (wide) PlaceButtons(actions, actionsLeft, topButtons, row, gap, ref tab);
                 _header.Height = (wide ? top + firstHeight : searchTop + row) + top;
@@ -3367,7 +3540,7 @@ namespace NillyHub
         private void LayoutResponsiveFooter()
         {
             if (_lblTerms == null || _account==null || _footer.ClientSize.Width <= 0) return;
-            int pad = Px(14), gap = Px(10), y = Px(2), h = _footer.ClientSize.Height - y * 2;
+            int pad = Px(14), gap = Px(10), y = Px(6), h = _footer.ClientSize.Height - y * 2;
             if (h <= 0) return;
             int right = _footer.ClientSize.Width - pad;
             int minStatus = Math.Min(Px(148), Math.Max(1, (right - pad) / 2));
@@ -3378,7 +3551,7 @@ namespace NillyHub
                 _btnHubUpd.SetBounds(right, y, width, h);
                 right -= gap;
             }
-            string accountLabel=HubIdentity.Remembered?"Λογαριασμός":"Σύνδεση / Εγγραφή";
+            string accountLabel=HubIdentity.Load()!=""?"Λογαριασμός":"Σύνδεση / Εγγραφή";
             int accountWidth=Math.Max(Px(128),TextWidth(accountLabel,_account.Font)+Px(38));
             bool compact=right-accountWidth<pad+Px(126)+gap;
             if(compact) accountWidth=Px(36);
@@ -3466,7 +3639,7 @@ namespace NillyHub
                 // Reserve the same gutter on an empty/filtered list, so columns do not jump.
                 int gutter = _grid.VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth;
                 int usable = Math.Max(1, _grid.ClientSize.Width - gutter);
-                int tileStep = _tiles.Count == 0 ? Px(172) + Px(8) * 2 : _tiles[0].Width + _tiles[0].Margin.Horizontal;
+                int tileStep = _tiles.Count == 0 ? Px(196) + Px(8) * 2 : _tiles[0].Width + _tiles[0].Margin.Horizontal;
                 int edge = Px(14);
                 int columns = Math.Max(1, (usable - edge * 2) / tileStep);
                 int left = Math.Max(0, (usable - columns * tileStep) / 2);
@@ -3510,14 +3683,9 @@ namespace NillyHub
             }
             _grid.ResumeLayout(anyNew);
             if (anyNew) LayoutGridPadding();
-            UpdateSuiteBannerText();
         }
 
-        private void UpdateSuiteBannerText()
-        {
-            if (_suiteBar == null) return;
-            _suiteBar.Text = string.Format("{0} δωρεάν προγράμματα · 99,98% ελαφρύτερα", _apps.Count);
-        }
+
 
         private void EnsureStandaloneShortcuts(bool force)
         {
@@ -3611,7 +3779,7 @@ namespace NillyHub
             b.Kind = kind;
             b.Icon = icon;
             b.Text = txt; b.Width = Px(w); b.Height = Px(28);
-            b.Radius = Px(6);
+            b.Radius = Px(10);
             b.VisualScale = _uiScale;
             b.Font = FontPill;
             b.Margin = new Padding(3, 1, 3, 0);
@@ -3619,40 +3787,23 @@ namespace NillyHub
             return b;
         }
 
-        private static bool ReadSuiteDark(bool fallback)
+        private string themeOwner="";
+        private bool ReadSuiteDark(bool fallback) { return SuitePreferences.Theme(ref themeOwner,null,fallback); }
+        private void SaveSuiteDark(bool dark) { SuitePreferences.Theme(ref themeOwner,dark,dark); }
+        private void SyncTheme()
         {
-            try
-            {
-                string p = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"NillySuite\suite.theme");
-                if (File.Exists(p))
-                {
-                    string s = File.ReadAllText(p, Encoding.ASCII).Trim();
-                    if (s.Equals("light", StringComparison.OrdinalIgnoreCase)) return false;
-                    if (s.Equals("dark", StringComparison.OrdinalIgnoreCase)) return true;
-                }
-            }
-            catch { }
-            return fallback;
-        }
-
-        private static void SaveSuiteDark(bool isDark)
-        {
-            try
-            {
-                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NillySuite");
-                Directory.CreateDirectory(dir);
-                File.WriteAllText(Path.Combine(dir, "suite.theme"), isDark ? "dark" : "light", Encoding.ASCII);
-            }
-            catch { }
+            string previous=themeOwner;
+            bool next=ReadSuiteDark(true);
+            if (previous!=themeOwner) { _dark=next; ApplyTheme(); LayoutResponsiveFooter(); }
         }
 
         public void ApplyTheme()
         {
             Native.SetDarkTitlebar(Handle, _dark);
-            Color bgMain = _dark ? Color.FromArgb(29, 31, 32) : Color.FromArgb(248, 249, 250);
-            Color bgTop = _dark ? Color.FromArgb(34, 36, 38) : Color.White;
+            Color bgMain = _dark ? Color.FromArgb(20, 21, 25) : Color.FromArgb(248, 249, 250);
+            Color bgTop = _dark ? Color.FromArgb(30, 32, 39) : Color.White;
             Color fgMain = _dark ? Color.FromArgb(242, 244, 247) : Color.FromArgb(26, 29, 33);
-            Color fgMuted = _dark ? Color.FromArgb(154, 160, 168) : Color.FromArgb(95, 104, 116);
+            Color fgMuted = _dark ? Color.FromArgb(160, 171, 192) : Color.FromArgb(95, 104, 116);
             Color orange = _dark ? Color.FromArgb(252, 150, 31) : Color.FromArgb(224, 118, 12);
 
             BackColor = bgMain;
@@ -3660,14 +3811,12 @@ namespace NillyHub
             Native.SetDarkScrollbars(_grid, _dark);
             _header.BackColor = bgTop;
             _footer.BackColor = bgTop;
-            _suiteBar.BackColor = _dark ? Color.FromArgb(40, 30, 20) : Color.FromArgb(254, 243, 226);
-            _suiteBar.ForeColor = _dark ? Color.FromArgb(255, 185, 95) : Color.FromArgb(146, 64, 14);
             _lblTitle.ForeColor = fgMain;
             _lblCount.ForeColor = fgMuted;
             _lblStatus.ForeColor = fgMuted;
             _lblCredit.ForeColor = orange;
             if (_emptyGrid != null) _emptyGrid.ForeColor = fgMuted;
-            _txtSearch.BackColor = _dark ? Color.FromArgb(24, 26, 27) : Color.White;
+            _txtSearch.BackColor = _dark ? Color.FromArgb(14, 15, 19) : Color.White;
             _txtSearch.ForeColor = fgMain;
             _btnTheme.Icon = _dark ? AkIcon.Sun : AkIcon.Moon;
 
@@ -3690,28 +3839,28 @@ namespace NillyHub
             }
             if (upd > 0 && missing > 0)
             {
-                _btnSuiteAll.Text = "Σουίτα (" + (missing + upd) + ") + Win";
+                _btnSuiteAll.Text = "Εγκατάσταση (" + (missing + upd) + ")";
                 _btnSuiteAll.Kind = AkKind.Primary;
                 _btnSuiteAll.Icon = AkIcon.Download;
                 _btnSuiteAll.Enabled = true;
             }
             else if (missing > 0)
             {
-                _btnSuiteAll.Text = "Σουίτα + Win Defaults";
+                _btnSuiteAll.Text = "Εγκατάσταση σουίτας";
                 _btnSuiteAll.Kind = AkKind.AccentOutline;
                 _btnSuiteAll.Icon = AkIcon.Download;
                 _btnSuiteAll.Enabled = true;
             }
             else if (upd > 0)
             {
-                _btnSuiteAll.Text = "Update (" + upd + ") + Win";
+                _btnSuiteAll.Text = "Ενημέρωση (" + upd + ")";
                 _btnSuiteAll.Kind = AkKind.Primary;
                 _btnSuiteAll.Icon = AkIcon.Download;
                 _btnSuiteAll.Enabled = true;
             }
             else
             {
-                _btnSuiteAll.Text = "Σουίτα & Win Defaults";
+                _btnSuiteAll.Text = "Διαχείριση σουίτας";
                 _btnSuiteAll.Kind = AkKind.AccentOutline;
                 _btnSuiteAll.Icon = AkIcon.Swap;
                 _btnSuiteAll.Enabled = true;
@@ -3769,7 +3918,7 @@ namespace NillyHub
             _lblCount.Text = hubVer + " · " + inst + "/" + _apps.Count + " τοπικά";
             _btnFAll.Text = "Όλα (" + _apps.Count + ")";
             _btnFInst.Text = "Τοπικά (" + inst + ")";
-            _btnFUpd.Text = upd > 0 ? ("Updates (" + upd + ")") : "Updates";
+            _btnFUpd.Text = upd > 0 ? ("Ενημερώσεις (" + upd + ")") : "Ενημερώσεις";
             StyleSuiteAllBtn();
         }
 
@@ -4028,9 +4177,9 @@ namespace NillyHub
                         BeginInvoke((Action)delegate { _lblStatus.Text = "Μεταγλώττιση NillyHub " + tag + "..."; });
                         string ico = Path.Combine(pkg, "NillyHub.ico");
                         string cat = Path.Combine(pkg, "catalog.json");
-                        string args = "/nologo /target:winexe /optimize+ /utf8output /platform:anycpu /out:\"" + newExe + "\" " +
+                        string args = "/noconfig /nologo /target:winexe /optimize+ /utf8output /platform:anycpu /out:\"" + newExe + "\" " +
                                       "/r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll " +
-                                      "/r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll " +
+                                      "/r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Security.dll " +
                                       (File.Exists(ico) ? ("/win32icon:\"" + ico + "\" /resource:\"" + ico + "\",NillyHub.ico ") : "") +
                                       (File.Exists(cat) ? ("/resource:\"" + cat + "\",catalog.json ") : "") +
                                       "\"" + srcCs + "\"";
@@ -4231,6 +4380,7 @@ namespace NillyHub
             if (disposing)
             {
                 if (_hubLogoBmp != null) { _hubLogoBmp.Dispose(); _hubLogoBmp = null; }
+                if (Icon != null) { Icon.Dispose(); }
                 _sharedTip.Dispose();
             }
             base.Dispose(disposing);
@@ -4344,11 +4494,11 @@ namespace NillyHub
         private readonly bool _dark;
         private HubMenuColors(bool dark) { _dark = dark; UseSystemColors = false; }
 
-        public override Color ToolStripDropDownBackground { get { return _dark ? Color.FromArgb(34, 36, 38) : Color.White; } }
-        public override Color MenuItemSelected { get { return _dark ? Color.FromArgb(52, 42, 30) : Color.FromArgb(255, 243, 228); } }
+        public override Color ToolStripDropDownBackground { get { return _dark ? Color.FromArgb(30, 32, 39) : Color.White; } }
+        public override Color MenuItemSelected { get { return _dark ? Color.FromArgb(56, 41, 23) : Color.FromArgb(255, 243, 228); } }
         public override Color MenuItemSelectedGradientBegin { get { return MenuItemSelected; } }
         public override Color MenuItemSelectedGradientEnd { get { return MenuItemSelected; } }
-        public override Color MenuBorder { get { return _dark ? Color.FromArgb(58, 62, 66) : Color.FromArgb(210, 216, 224); } }
+        public override Color MenuBorder { get { return _dark ? Color.FromArgb(68, 74, 91) : Color.FromArgb(210, 216, 224); } }
         public override Color MenuItemBorder { get { return _dark ? Color.FromArgb(252, 150, 31) : Color.FromArgb(224, 118, 12); } }
         public override Color SeparatorDark { get { return MenuBorder; } }
         public override Color SeparatorLight { get { return MenuBorder; } }
@@ -4384,7 +4534,7 @@ namespace NillyHub
         None, Refresh, Sun, Moon, Search, Pin, Info, Play, Pause, Stop,
         Plus, Minus, Close, Up, Down, Folder, Copy, Trash, Check, Swap,
         Download, Link, Split, Pipette, Bolt, List, Filter, Shield, Lock, Unlock,
-        Edit, Save, External, Bold, Italic, Undo, ChevLeft, ChevRight, Star, Google
+        Edit, Save, External, Bold, Italic, Undo, ChevLeft, ChevRight, Star, Google, Person
     }
 
     internal static class AkDraw
@@ -4573,6 +4723,10 @@ namespace NillyHub
                             new System.Drawing.PointF(cx - r * 0.72f, cy - r * 0.44f)
                         });
                         break;
+                    case AkIcon.Person:
+                        g.DrawEllipse(pen,cx-r*.36f,cy-r*.87f,r*.72f,r*.72f);
+                        g.DrawArc(pen,cx-r*.8f,cy+r*.12f,r*1.6f,r*1.4f,180,180);
+                        break;
                     case AkIcon.Lock:
                         g.DrawRectangle(pen, cx - r * 0.58f, cy - r * 0.08f, r * 1.16f, r * 0.84f);
                         g.DrawArc(pen, cx - r * 0.38f, cy - r * 0.76f, r * 0.76f, r * 0.84f, 180, 180);
@@ -4746,7 +4900,7 @@ namespace NillyHub
             public void Show(AkButton anchor, string text)
             {
                 if (_anchor != null) Hide(_anchor);
-                _tip.BackColor = anchor.Dark ? System.Drawing.Color.FromArgb(34, 36, 38) : System.Drawing.Color.White;
+                _tip.BackColor = anchor.Dark ? System.Drawing.Color.FromArgb(30, 32, 39) : System.Drawing.Color.White;
                 _tip.ForeColor = anchor.Dark ? System.Drawing.Color.FromArgb(242, 244, 247) : System.Drawing.Color.FromArgb(26, 29, 33);
                 _anchor = anchor;
                 _shownAt = System.Environment.TickCount;
@@ -4791,17 +4945,17 @@ namespace NillyHub
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
-            System.Drawing.Color parentBg = Parent != null ? Parent.BackColor : (Dark ? System.Drawing.Color.FromArgb(29, 31, 32) : System.Drawing.Color.FromArgb(248, 249, 250));
+            System.Drawing.Color parentBg = Parent != null ? Parent.BackColor : (Dark ? System.Drawing.Color.FromArgb(20, 21, 25) : System.Drawing.Color.FromArgb(248, 249, 250));
             g.Clear(parentBg);
 
             System.Drawing.Color accent = Dark ? System.Drawing.Color.FromArgb(252, 150, 31) : System.Drawing.Color.FromArgb(224, 118, 12);
             System.Drawing.Color accentHov = Dark ? System.Drawing.Color.FromArgb(255, 169, 64) : System.Drawing.Color.FromArgb(204, 102, 8);
-            System.Drawing.Color surf = Dark ? System.Drawing.Color.FromArgb(39, 41, 43) : System.Drawing.Color.White;
-            System.Drawing.Color surfHov = Dark ? System.Drawing.Color.FromArgb(50, 53, 56) : System.Drawing.Color.FromArgb(236, 239, 243);
-            System.Drawing.Color border = Dark ? System.Drawing.Color.FromArgb(58, 62, 66) : System.Drawing.Color.FromArgb(210, 216, 224);
+            System.Drawing.Color surf = Dark ? System.Drawing.Color.FromArgb(37, 40, 49) : System.Drawing.Color.White;
+            System.Drawing.Color surfHov = Dark ? System.Drawing.Color.FromArgb(48, 52, 65) : System.Drawing.Color.FromArgb(236, 239, 243);
+            System.Drawing.Color border = Dark ? System.Drawing.Color.FromArgb(68, 74, 91) : System.Drawing.Color.FromArgb(210, 216, 224);
             System.Drawing.Color borderHov = Dark ? System.Drawing.Color.FromArgb(84, 89, 95) : System.Drawing.Color.FromArgb(176, 184, 196);
             System.Drawing.Color fgMain = Dark ? System.Drawing.Color.FromArgb(242, 244, 247) : System.Drawing.Color.FromArgb(26, 29, 33);
-            System.Drawing.Color fgMuted = Dark ? System.Drawing.Color.FromArgb(154, 160, 168) : System.Drawing.Color.FromArgb(95, 104, 116);
+            System.Drawing.Color fgMuted = Dark ? System.Drawing.Color.FromArgb(160, 171, 192) : System.Drawing.Color.FromArgb(95, 104, 116);
             System.Drawing.Color fgDis = Dark ? System.Drawing.Color.FromArgb(92, 97, 104) : System.Drawing.Color.FromArgb(170, 178, 188);
 
             bool en = Enabled;
@@ -4819,7 +4973,7 @@ namespace NillyHub
             else if (Kind == AkKind.AccentOutline)
             {
                 drawFill = true;
-                bg = en ? (_hov ? (Dark ? System.Drawing.Color.FromArgb(52, 42, 30) : System.Drawing.Color.FromArgb(255, 243, 228)) : surf) : (Dark ? System.Drawing.Color.FromArgb(32, 34, 36) : System.Drawing.Color.FromArgb(244, 246, 248));
+                bg = en ? (_hov ? (Dark ? System.Drawing.Color.FromArgb(56, 41, 23) : System.Drawing.Color.FromArgb(255, 243, 228)) : surf) : (Dark ? System.Drawing.Color.FromArgb(32, 34, 36) : System.Drawing.Color.FromArgb(244, 246, 248));
                 bd = en ? accent : border;
                 fg = en ? accent : fgDis;
             }
@@ -4833,21 +4987,22 @@ namespace NillyHub
             }
             else if (Kind == AkKind.Tab)
             {
-                drawFill = _hov && en;
+                drawFill = (Active || _hov) && en;
                 bg = surfHov;
-                fg = en ? (Active ? fgMain : (_hov ? fgMain : fgMuted)) : fgDis;
+                if(Active){bg=Dark ? Color.FromArgb(56,41,23) : Color.FromArgb(255,243,228); bd=accent;}
+                fg = en ? (Active ? accent : (_hov ? fgMain : fgMuted)) : fgDis;
             }
             else if (Kind == AkKind.Ghost)
             {
                 drawFill = (Active || _hov) && en;
-                bg = Active ? (Dark ? System.Drawing.Color.FromArgb(52, 42, 30) : System.Drawing.Color.FromArgb(255, 243, 228)) : surfHov;
+                bg = Active ? (Dark ? System.Drawing.Color.FromArgb(56, 41, 23) : System.Drawing.Color.FromArgb(255, 243, 228)) : surfHov;
                 bd = Active ? accent : System.Drawing.Color.Transparent;
                 fg = en ? (Active ? accent : (_hov ? fgMain : fgMuted)) : fgDis;
             }
             else // Secondary (Ariakit tactile elevated pill)
             {
                 drawFill = true;
-                bg = en ? (Active ? (Dark ? System.Drawing.Color.FromArgb(52, 42, 30) : System.Drawing.Color.FromArgb(255, 243, 228)) : (_hov ? surfHov : surf)) : (Dark ? System.Drawing.Color.FromArgb(32, 34, 36) : System.Drawing.Color.FromArgb(245, 247, 249));
+                bg = en ? (Active ? (Dark ? System.Drawing.Color.FromArgb(56, 41, 23) : System.Drawing.Color.FromArgb(255, 243, 228)) : (_hov ? surfHov : surf)) : (Dark ? System.Drawing.Color.FromArgb(32, 34, 36) : System.Drawing.Color.FromArgb(245, 247, 249));
                 bd = en ? (Active ? accent : (_hov ? borderHov : border)) : (Dark ? System.Drawing.Color.FromArgb(44, 47, 50) : System.Drawing.Color.FromArgb(224, 228, 234));
                 fg = en ? (Active ? accent : fgMain) : fgDis;
             }
@@ -4870,11 +5025,7 @@ namespace NillyHub
                     if (bd.A > 0) using (System.Drawing.Pen p = new System.Drawing.Pen(bd, 1f)) g.DrawPath(p, gp);
                 }
             }
-            if (Kind == AkKind.Tab && Active)
-            {
-                using (System.Drawing.SolidBrush ab = new System.Drawing.SolidBrush(accent))
-                    g.FillRectangle(ab, 6, Height - 3, System.Math.Max(8, Width - 12), 2.5f);
-            }
+            
             if (Focused && ShowFocusCues && Width > 8 && Height > 8)
             {
                 using (System.Drawing.Drawing2D.GraphicsPath gp = AkDraw.RoundRect(2, 2, Width - 5, Height - 5, Radius))

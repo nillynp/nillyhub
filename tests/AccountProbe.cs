@@ -38,9 +38,9 @@ namespace NillyHub {
                     mode=d["mode"];
                     if(d["email"]!="test@example.invalid" || (mode=="signup" && d["terms"]!="accepted"))throw new Exception();
                     row["status"]="sent";row["challenge"]="dummy";
-                }else if(action=="logout")row["status"]="signed_out";
+                }else if(action=="logout"||action=="logout-all")row["status"]="signed_out";
                 else if(action=="verify"&&d["code"]!="12345678")row["status"]="invalid_code";
-                else{row["status"]="signed_in";row["email"]="test@example.invalid";row["token"]=new string('b',64);row["scope"]=new string('c',64);}
+                else{row["status"]="signed_in";row["email"]="test@example.invalid";row["role"]="admin";row["token"]=new string('b',64);row["scope"]=new string('c',64);}
                 return row;
             };
             for(int i=0;i<2;i++)using(var f=new AccountDialog(i==0,1f,stored,(s,key)=>stored=s,stub)){
@@ -63,6 +63,8 @@ namespace NillyHub {
                     if(stored.Length!=64)throw new Exception("Verify");
                 }else{
                     if(Get<string>(f,"email")!="test@example.invalid")throw new Exception("Restore");
+                    if(Get<string>(f,"role")!="admin")throw new Exception("Admin role");
+                    if(!Get<LinkLabel>(f,"adminAccounts").Visible)throw new Exception("Admin links");
                     Click(f,"submit");
                     if(stored!="")throw new Exception("Logout");
                     Get<TextBox>(f,"input").Text="test@example.invalid";Click(f,"submit");
