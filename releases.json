@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "catalogSha256": "e8ccf7bbf10098f9a8e6df6ac0a6d5145088f47cb7a9d2a0c221c584dd11a4f5",
-  "signature": "bLNAIUchCs8ZqcsUo5I5j9zaPvo9dekyir240pd7M7dMlSBu82DSHdDv5IXKCaB4fG39E3bO45Gp3//+jEjBUjQvGE9q1CTcXp7qLehLs1kv5ihbEZq9uYOmpIS9f/FIQ2/+XNNd+7kzXLoiOXjxhHpncEETXsG2LnqepDv36FgzquQT5gh2eEbIS2KZDCN/OdyO4WdZmf5su3RD2YwVdwuuS7HXi1H9QjZQ3OF/Wsnyk0SdFPwJxDzkKoJ4yw7WMtmb9ONY1qIt0fLqCW6cI0HHXCzKgzqAJGAoHdFdBfUBIvOERORmfX3BuYgJoyJKGWHkItLUgBkHubBte2J1pJjrGPErYQ6Y5veaPnVb56/PzzTHXvQo0S9VVaSX8+a5q4N07/IJKj2Bw1QdY0QutR4LHkS6sT/2o/eO+IXqU8BY2UpLUcAp+24Bv9sYV7YzA35gmMxcA2qNzI21EY+hWIaQ7Z4TfMAjB5Zl5W4Xa6wb2tFoNy/5kXK06ufFR44T",
+  "signature": "oOM7utqVzyvx/tl4o3Uyjo7BSAtA3iDuFR+zTQlBoanEphUk4azRnbtLHT9vAMRfHT7Ra/+0smCfYytQ1PBlc7AleFl1lwROENnS32CgFuVsNYsqaIRBxRiD5AHj6/ZY7KYtO2zEsjYIchQj0d35ejOgywzNvHB1gSwsWNEjlOVtKMwMyUa0cIypfF+uKCodEkhB8vDvZALAI7vXt0rNAmIrR/QQCBrki2NskQrney8EpVyFYmoRL2S8m1KQ7Eq3+/eO29/vwuY2XtBw3f8U++GNhUKhxuwjNK7tKwcvS/D+aJ5mu8RrWXB+DgxO0k06U5xi9eHHwj3RUlu8q8NtWUJ+1YrZ7wQ+gvDbnh2MmDT8WJX20I4/GCpptKo1NC7TFvMyg9TANJAHoyGZM+u4uEq9O2kPqsm8b4hO+S8GcPZAwS/g7hP8PB5iYRBHL3VzpqL2m/Azprb1T0UBrUcMvgnyVkYudYZE29KsS8E/8XdBJZ3m0BQpavJv3zaZEKT8",
   "releases": {
     "nilly-pc-manager-tools": {"tag":"v4.8.1","sha256":"681f1478678070ab41312fab326cf83f5f7e3120ab49abcd9ad0587d107c03d2","bytes":267283},
     "nillybatch-pro": {"tag":"v1.3.0","sha256":"4145c0ad0150a1c86e4496578887701e31e2be0734eca05f35297eebb13f94b7","bytes":86742},
@@ -12,7 +12,7 @@
     "nillydoc-pro": {"tag":"v2.7.0","sha256":"fd854b7327f15b0cdd87416338277c44906c690242cc131e0b06d84ef1c00f2c","bytes":937581},
     "nillyfiles-pro": {"tag":"v1.3.1","sha256":"655a072a2920632db937d7006d271d163123d1d2bee3b4825dbb6cc81e58b6de","bytes":67556},
     "nillyfont-pro": {"tag":"v1.2.4","sha256":"b10cf1c9f46d4d10ace04cdc685c06ae22bd2e7487008ad74e5b2bddc862d249","bytes":45930},
-    "nillyhub": {"tag":"v1.6.29","sha256":"80e754dfc94e8f52c30e82d11cc675bf60d37171bf0582d7472df29efa439296","bytes":97275},
+    "nillyhub": {"tag":"v1.6.30","sha256":"0670fc74573646b08dcefafc76ac41be493ca902b74024606275b9f3c101099c","bytes":97264},
     "nillymedia-lite": {"tag":"v1.1.0","sha256":"c97979014c740b965424bd7314c9ce08d53f18af55c21a75b5a340e94b3f8abc","bytes":73455},
     "nillynet-pro": {"tag":"v1.3.6","sha256":"9eebe829d06d82c844a5da5108cd4d4853a51d0949bc3d1a1a041894ad169126","bytes":56814},
     "nillynote-pro": {"tag":"v1.3.0","sha256":"69486d76a282cb7e9bb3c837126bb77ec1501bae54a9679b60a9b997d3a0bec7","bytes":133749},
